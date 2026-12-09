@@ -1,0 +1,113 @@
+{
+  "version": 1,
+  "packs": [
+    {
+      "id": "autumn",
+      "name": "暖秋微缩岛",
+      "nameEn": "Autumn Valley",
+      "tagline": "暖阳手绘 · 枫叶溪谷",
+      "accent": "#D96B27",
+      "accentSoft": "#FFF1E6",
+      "particleType": "leaves",
+      "cutoutSky": true,
+      "terrainUrl": "/assets/autumn/terrain.jpg",
+      "normalUrl": "/assets/shared/terrain_normal.png",
+      "depthUrl": "/assets/shared/terrain_depth.png",
+      "sprites": {
+        "cottage": "/assets/autumn/cottage.png",
+        "windmill": "/assets/autumn/windmill.png",
+        "bridge": "/assets/autumn/bridge.png",
+        "lantern": "/assets/autumn/lantern.png",
+        "tree_primary": "/assets/autumn/tree_primary.png",
+        "tree_secondary": "/assets/autumn/tree_secondary.png",
+        "rock_flower": "/assets/autumn/rock_flower.png"
+      }
+    },
+    {
+      "id": "cyber",
+      "name": "赛博雨夜巷",
+      "nameEn": "Neon Rain Alley",
+      "tagline": "次世代霓虹 · 雨夜街区",
+      "accent": "#22D3EE",
+      "accentSoft": "#ECFEFF",
+      "particleType": "rain",
+      "cutoutSky": true,
+      "terrainUrl": "/assets/cyber/terrain.jpg",
+      "normalUrl": "/assets/cyber/terrain_normal.png",
+      "depthUrl": "/assets/cyber/terrain_depth.png",
+      "sprites": {
+        "ramen": "/assets/cyber/ramen.png",
+        "tower": "/assets/cyber/tower.png",
+        "car": "/assets/cyber/car.png",
+        "vending": "/assets/cyber/vending.png",
+        "billboard": "/assets/cyber/billboard.png",
+        "lamp": "/assets/cyber/lamp.png"
+      }
+    },
+    {
+      "id": "loft",
+      "name": "实景原木客厅",
+      "nameEn": "Real Interior Studio",
+      "tagline": "真实家装 · 家具分层摆拍",
+      "accent": "#EAB308",
+      "accentSoft": "#FEFCE8",
+      "particleType": "dust",
+      "cutoutSky": false,
+      "terrainUrl": "/assets/loft/terrain.jpg",
+      "normalUrl": "/assets/loft/terrain_normal.png",
+      "depthUrl": "/assets/loft/terrain_depth.png",
+      "sprites": {
+        "sofa": "/assets/loft/sofa.png",
+        "table": "/assets/loft/table.png",
+        "chair": "/assets/loft/chair.png",
+        "lamp": "/assets/loft/lamp.png",
+        "plant": "/assets/loft/plant.png"
+      }
+    },
+    {
+      "id": "ghibli",
+      "name": "樱风春日谷",
+      "nameEn": "Ghibli Spring",
+      "tagline": "吉卜力水彩 · 晴空樱花",
+      "accent": "#F472B6",
+      "accentSoft": "#FFF0F5",
+      "particleType": "sakura",
+      "cutoutSky": true,
+      "terrainUrl": "/assets/ghibli/terrain.jpg",
+      "normalUrl": "/assets/shared/terrain_normal.png",
+      "depthUrl": "/assets/shared/terrain_depth.png",
+      "sprites": {
+        "cottage": "/assets/ghibli/cottage.png",
+        "windmill": "/assets/ghibli/windmill.png",
+        "bridge": "/assets/ghibli/bridge.png",
+        "lantern": "/assets/ghibli/lantern.png",
+        "tree_primary": "/assets/ghibli/tree_primary.png",
+        "tree_secondary": "/assets/ghibli/tree_secondary.png",
+        "rock_flower": "/assets/ghibli/rock_flower.png"
+      }
+    },
+    {
+      "id": "pixel",
+      "name": "像素暮光村",
+      "nameEn": "16-bit Pixel",
+      "tagline": "复古像素 · 萤火黄昏",
+      "accent": "#34D399",
+      "accentSoft": "#E6F7F1",
+      "particleType": "fireflies",
+      "pixelated": true,
+      "cutoutSky": true,
+      "terrainUrl": "/assets/pixel/terrain.jpg",
+      "normalUrl": "/assets/shared/terrain_normal.png",
+      "depthUrl": "/assets/shared/terrain_depth.png",
+      "sprites": {
+        "cottage": "/assets/pixel/cottage.png",
+        "windmill": "/assets/pixel/windmill.png",
+        "bridge": "/assets/pixel/bridge.png",
+        "lantern": "/assets/pixel/lantern.png",
+        "tree_primary": "/assets/pixel/tree_primary.png",
+        "tree_secondary": "/assets/pixel/tree_secondary.png",
+        "rock_flower": "/assets/pixel/rock_flower.png"
+      }
+    }
+  ]
+}
