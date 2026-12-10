@@ -4,7 +4,7 @@
 
 *Open-source spatial studio for interactive interior staging, isometric world-building, real-time WebGL relighting, 3D depth-mesh inspection, and game-engine asset export — zero API key required to explore.*
 
-[中文说明](#中文简介) · [Quick Start](#quick-start) · [Agent Skill (`SKILL.md`)](./SKILL.md)
+**[Live Demo (Vercel)](https://terraloom-hazel.vercel.app/?lang=en)** · [中文说明](#中文简介) · [Quick Start](#quick-start) · [Agent Skill (`SKILL.md`)](./SKILL.md)
 
 ---
 
