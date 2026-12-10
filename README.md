@@ -10,7 +10,7 @@
 
 <p align="center">
   <img src="./docs/media/living-room-orig.jpg" width="49%" alt="Photorealistic Living Room Original" />
-  <img src="./docs/media/living-room-lamp-left.jpg" width="49%" alt="Dragging Floor Lamp with Live Daylight Relighting" />
+  <img src="./docs/media/glow-balls.jpg" width="49%" alt="Throwing Glowing Physics Balls with Live WebGL Relighting" />
 </p>
 <p align="center">
   <img src="./docs/media/living-room-lamp-right.jpg" width="49%" alt="Lamp Lighting Oak Wall Paneling in Natural Daylight" />
@@ -19,10 +19,14 @@
 
 ## What It Does
 
-Most AI image demos stop at static PNG cutouts or a single relighting filter. **TerraLoom** connects Nano Banana 3's native RGBA decomposition and PBR maps into one interactive spatial canvas:
+Most AI image demos stop at static PNG cutouts or a single relighting filter. **TerraLoom** connects Nano Banana 3's native RGBA decomposition and PBR maps into one interactive spatial canvas (full **EN / 中文** UI with auto-detection):
 
-- **Draggable Objects That Carry Real Light (in Daylight)**
-  In the photorealistic **Real Interior Studio** scene, every piece of furniture is a 1:1 pixel-registered transparent RGBA layer over a cleanly inpainted empty room + empty-room tangent-space normal map. Dragging the brass arched floor lamp moves its bound WebGL point light in real time across the limewash wall, curtains, olive tree, and oak wood slats — even in bright natural daylight. Add multiple lamps and every lamp emits live light.
+- **Play Mode (Turn Any Scene Into a Playable Mini-Game)**
+  Click **Play** to drop a lantern-carrying explorer into any room or island. Walk with `WASD` / Arrow keys or tap anywhere on mobile — full Y-sorting lets you walk *behind* the coffee table, sofa, cottages, and trees while your hand lantern lights up walls and floors in real time.
+- **Physics Glow Balls (Throw Luminous Orbs Into a Real Photo)**
+  Click **Glow Balls** and flick-throw colorful physics spheres across the sunlit living room or floating islands. Each bouncing sphere emits a real-time WebGL normal-mapped point light across the limewash wall, woven jute rug, and oak paneling.
+- **Draggable Lamps That Carry Real Light + Interior Swaps & Daylight Arc**
+  In **Real Interior Studio**, every piece of furniture (including swappable Boucle / Olive Linen sofas, Brass Arc / Akari Paper lamps, and Olive Tree / Fiddle-Leaf Fig) is a 1:1 transparent RGBA layer over an inpainted empty room + empty-room normal map. Drag any lamp and its warm light follows live in bright daylight; scrub the **Daylight** arc slider to shift sunlight across the room.
 - **5 Built-In Worlds (Zero API Key Needed)**
   - **Real Interior Studio (`loft`)** — Eye-level architectural living room with 5 independent RGBA furniture layers + bound daylight lamp lighting
   - **Autumn Valley (`autumn`)** — Frameless floating painterly island with interactive river carving, chimney smoke, and autumn leaves

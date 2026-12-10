@@ -9,6 +9,7 @@ import {
   Plus,
   SlidersHorizontal,
   Sparkles,
+  Sun,
 } from 'lucide-react';
 import type {
   ApiSettings,
@@ -109,6 +110,8 @@ export default function App() {
   const [dragOverFile, setDragOverFile] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
+  const [ballCount, setBallCount] = useState<number>(0);
+  const [clearBallsSignal, setClearBallsSignal] = useState<number>(0);
 
   const [apiSettings, setApiSettings] = useState<ApiSettings>(() => {
     try {
@@ -478,6 +481,8 @@ export default function App() {
           }))
         }
         stageExportRef={stageExportRef}
+        clearBallsSignal={clearBallsSignal}
+        onBallCountChange={setBallCount}
         lang={lang}
       />
 
@@ -609,6 +614,7 @@ export default function App() {
         activeTool={activeTool}
         activePlaceKind={activePlaceKind}
         waterStrokeCount={currentProject.waterStrokes.length}
+        ballCount={ballCount}
         canUndo={history.length > 0}
         selectedInstance={selectedInstance}
         selectedInstanceDef={selectedInstanceDef}
@@ -617,7 +623,10 @@ export default function App() {
           if (t === 'light') {
             setOverlays((o) => ({ ...o, showLightGizmos: true }));
           }
-          if ((t === 'light' || t === 'torch') && viewMode !== 'color' && viewMode !== 'mesh3d') {
+          if ((t === 'light' || t === 'torch' || t === 'play' || t === 'balls') && viewMode !== 'color' && viewMode !== 'mesh3d') {
+            setViewMode('color');
+          }
+          if ((t === 'play' || t === 'balls') && viewMode !== 'color') {
             setViewMode('color');
           }
         }}
@@ -627,6 +636,7 @@ export default function App() {
           if (viewMode !== 'color') setViewMode('color');
         }}
         onClearWater={() => updateCurrentProject((p) => ({ ...p, waterStrokes: [] }))}
+        onClearBalls={() => setClearBallsSignal((c) => c + 1)}
         onUndo={handleUndo}
         onOpenAddSprite={() => {
           setModalTab('import');
@@ -637,6 +647,40 @@ export default function App() {
         onDeleteInstance={handleDeleteInstance}
         lang={lang}
       />
+
+      {/* BOTTOM-RIGHT: Sleek Daylight Sun-Arc Slider (for sunlit Real Interior & daylight scenes) */}
+      {viewMode === 'color' && currentProject.stylePack.id === 'loft' && (
+        <div className="fixed bottom-4 right-4 z-30 glass-pill hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-full text-xs text-white/85">
+          <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
+          <span className="text-[11px] font-medium text-white/75 whitespace-nowrap">
+            {t.sunArcLabel}
+          </span>
+          <input
+            type="range"
+            min={240}
+            max={355}
+            step={1}
+            value={Math.max(240, Math.min(355, Math.round(currentProject.lighting.sunAngle)))}
+            onChange={(e) => {
+              const angle = Number(e.target.value);
+              const tNorm = (angle - 240) / (355 - 240);
+              const elev = 58 - Math.abs(tNorm - 0.5) * 44;
+              handleChangeLighting({
+                ...currentProject.lighting,
+                timePreset: tNorm < 0.35 ? 'noon' : 'golden',
+                sunAngle: angle,
+                sunElevation: elev,
+                relightStrength: Math.max(0.22, currentProject.lighting.relightStrength),
+              });
+            }}
+            className="studio-slider w-24"
+            title={t.sunAngle}
+          />
+          <span className="font-mono text-[10px] text-white/55 w-7 text-right">
+            {Math.round(currentProject.lighting.sunAngle)}°
+          </span>
+        </div>
+      )}
 
       {/* Collapsible Floating Drawers */}
       <ProjectDrawer

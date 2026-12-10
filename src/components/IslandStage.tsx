@@ -53,6 +53,20 @@ interface SmokePuff {
   maxLife: number;
 }
 
+interface GlowBall {
+  id: number;
+  x: number;
+  y: number;
+  vx: number;
+  vy: number;
+  floorY: number;
+  radius: number;
+  color: string;
+  trail: Array<{ x: number; y: number }>;
+}
+
+const BALL_COLORS = ['#FFB84D', '#38BDF8', '#F472B6', '#34D399', '#A78BFA'];
+
 interface IslandStageProps {
   stylePack: StylePack;
   spriteDefs: SpriteDefinition[];
@@ -78,6 +92,8 @@ interface IslandStageProps {
   onAddWaterStroke: (stroke: WaterStroke) => void;
   onUpdateWaterStroke: (id: string, points: Array<{ x: number; y: number }>) => void;
   stageExportRef?: React.MutableRefObject<(() => string | null) | null>;
+  clearBallsSignal?: number;
+  onBallCountChange?: (n: number) => void;
   lang: Lang;
 }
 
@@ -118,6 +134,8 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   onAddWaterStroke,
   onUpdateWaterStroke,
   stageExportRef,
+  clearBallsSignal = 0,
+  onBallCountChange,
   lang,
 }) => {
   const t = COPY[lang];
@@ -142,16 +160,90 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   const burstsRef = useRef<BurstParticle[]>([]);
   const ambientParticlesRef = useRef<AmbientParticle[]>([]);
   const smokePuffsRef = useRef<SmokePuff[]>([]);
+  const glowBallsRef = useRef<GlowBall[]>([]);
+  const ballIdSeqRef = useRef<number>(1);
+  const keysDownRef = useRef<Set<string>>(new Set());
+  const explorerRef = useRef<{
+    x: number;
+    y: number;
+    vx: number;
+    vy: number;
+    facing: 1 | -1;
+    walkPhase: number;
+    targetX: number | null;
+    targetY: number | null;
+    rippleAge: number;
+  }>({
+    x: 0.33,
+    y: 0.88,
+    vx: 0,
+    vy: 0,
+    facing: 1,
+    walkPhase: 0,
+    targetX: null,
+    targetY: null,
+    rippleAge: 1,
+  });
+
+  // Clear glow balls on external signal or project switch
+  useEffect(() => {
+    if (clearBallsSignal > 0) {
+      glowBallsRef.current = [];
+      onBallCountChange?.(0);
+    }
+  }, [clearBallsSignal]);
+
+  useEffect(() => {
+    glowBallsRef.current = [];
+    onBallCountChange?.(0);
+    explorerRef.current = {
+      x: stylePack.id === 'loft' ? 0.33 : 0.48,
+      y: stylePack.id === 'loft' ? 0.88 : 0.56,
+      vx: 0,
+      vy: 0,
+      facing: 1,
+      walkPhase: 0,
+      targetX: null,
+      targetY: null,
+      rippleAge: 1,
+    };
+  }, [stylePack.id]);
+
+  // WASD / Arrow keys for Play Mode
+  useEffect(() => {
+    const onDown = (e: KeyboardEvent) => {
+      if (stateRef.current.activeTool !== 'play') return;
+      if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+      const k = e.key.toLowerCase();
+      if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
+        e.preventDefault();
+        keysDownRef.current.add(k);
+        explorerRef.current.targetX = null;
+        explorerRef.current.targetY = null;
+      }
+    };
+    const onUp = (e: KeyboardEvent) => {
+      keysDownRef.current.delete(e.key.toLowerCase());
+    };
+    window.addEventListener('keydown', onDown);
+    window.addEventListener('keyup', onUp);
+    return () => {
+      window.removeEventListener('keydown', onDown);
+      window.removeEventListener('keyup', onUp);
+    };
+  }, []);
 
   // Interactive drag state
   const dragRef = useRef<{
-    type: 'instance' | 'light' | 'water' | 'orbit' | null;
+    type: 'instance' | 'light' | 'water' | 'orbit' | 'ball' | null;
     id?: string;
     offsetX?: number;
     offsetY?: number;
     points?: Array<{ x: number; y: number }>;
     startClientX?: number;
     startClientY?: number;
+    startNormX?: number;
+    startNormY?: number;
     startRotX?: number;
     startRotZ?: number;
   }>({ type: null });
@@ -444,9 +536,142 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       torchPosRef.current.y += (pointerNormRef.current.y - torchPosRef.current.y) * 0.16;
       const torchColor = TORCH_PALETTE[torchColorIdxRef.current % TORCH_PALETTE.length];
 
-      // Collect real-time WebGL point lights physically bound to light-emitting sprites (e.g. draggable floor lamp!)
+      // Update Play Mode Explorer position (WASD / Arrows / tap-to-walk)
+      const isPlaying = s.activeTool === 'play' && s.viewMode === 'color';
+      if (isPlaying) {
+        const ex = explorerRef.current;
+        const keys = keysDownRef.current;
+        let ix = 0;
+        let iy = 0;
+        if (keys.has('a') || keys.has('arrowleft')) ix -= 1;
+        if (keys.has('d') || keys.has('arrowright')) ix += 1;
+        if (keys.has('w') || keys.has('arrowup')) iy -= 1;
+        if (keys.has('s') || keys.has('arrowdown')) iy += 1;
+
+        const speed = 0.0046;
+        if (ix !== 0 || iy !== 0) {
+          const len = Math.hypot(ix, iy);
+          ex.vx = (ix / len) * speed;
+          ex.vy = (iy / len) * speed * 1.25;
+        } else if (ex.targetX !== null && ex.targetY !== null) {
+          const dx = ex.targetX - ex.x;
+          const dy = ex.targetY - ex.y;
+          const dist = Math.hypot(dx, dy);
+          if (dist < 0.008) {
+            ex.vx = 0;
+            ex.vy = 0;
+            ex.targetX = null;
+            ex.targetY = null;
+          } else {
+            ex.vx = (dx / dist) * speed * 1.1;
+            ex.vy = (dy / dist) * speed * 1.25;
+          }
+        } else {
+          ex.vx *= 0.72;
+          ex.vy *= 0.72;
+        }
+
+        const minY = s.stylePack.id === 'loft' ? 0.68 : 0.28;
+        const maxY = s.stylePack.id === 'loft' ? 0.94 : 0.78;
+        const minX = s.stylePack.id === 'loft' ? 0.09 : 0.14;
+        const maxX = s.stylePack.id === 'loft' ? 0.92 : 0.86;
+        ex.x = Math.min(maxX, Math.max(minX, ex.x + ex.vx));
+        ex.y = Math.min(maxY, Math.max(minY, ex.y + ex.vy));
+        if (Math.abs(ex.vx) > 0.0004) ex.facing = ex.vx >= 0 ? 1 : -1;
+        const movingSpd = Math.hypot(ex.vx, ex.vy);
+        if (movingSpd > 0.0005) {
+          ex.walkPhase += 0.24;
+        }
+        ex.rippleAge = Math.min(1, ex.rippleAge + 0.032);
+      }
+
+      // Update Physics Glow Balls (gravity, floor/wall bounce, furniture top bounce)
+      if (glowBallsRef.current.length > 0 && s.viewMode === 'color') {
+        const minX = s.stylePack.id === 'loft' ? 0.06 : 0.08;
+        const maxX = s.stylePack.id === 'loft' ? 0.94 : 0.92;
+        for (const ball of glowBallsRef.current) {
+          ball.trail.push({ x: ball.x, y: ball.y });
+          if (ball.trail.length > 10) ball.trail.shift();
+
+          ball.vy += 0.00068; // gravity
+          ball.vx *= 0.996;
+          ball.x += ball.vx;
+          ball.y += ball.vy;
+
+          // Left/right wall bounce
+          if (ball.x < minX) {
+            ball.x = minX;
+            ball.vx = Math.abs(ball.vx) * 0.82;
+          } else if (ball.x > maxX) {
+            ball.x = maxX;
+            ball.vx = -Math.abs(ball.vx) * 0.82;
+          }
+          if (ball.y < 0.08) {
+            ball.y = 0.08;
+            ball.vy = Math.abs(ball.vy) * 0.72;
+          }
+
+          // Floor / rug bounce
+          if (ball.y >= ball.floorY) {
+            ball.y = ball.floorY;
+            if (Math.abs(ball.vy) > 0.0035) {
+              ball.vy = -Math.abs(ball.vy) * 0.74;
+              ball.vx *= 0.93;
+              // Impact spark burst on crisp bounce
+              for (let k = 0; k < 5; k++) {
+                const ang = -Math.PI * (0.15 + Math.random() * 0.7);
+                const sp = 1.2 + Math.random() * 2.2;
+                burstsRef.current.push({
+                  x: ball.x * STAGE_W,
+                  y: ball.y * STAGE_H,
+                  vx: Math.cos(ang) * sp,
+                  vy: Math.sin(ang) * sp,
+                  life: 0,
+                  maxLife: 18 + Math.random() * 10,
+                  size: 2.2 + Math.random() * 2,
+                  color: ball.color,
+                });
+              }
+            } else {
+              ball.vy = 0;
+              ball.vx *= 0.96;
+            }
+          }
+        }
+      }
+
+      // Collect real-time WebGL point lights physically bound to light-emitting sprites + Explorer lantern + Glow Balls!
       const defMapForLights = new Map(s.spriteDefs.map((d) => [d.kind, d]));
       const boundLights: LightingState['lights'] = [];
+      if (isPlaying) {
+        const ex = explorerRef.current;
+        boundLights.push({
+          id: 'bound_explorer_lantern',
+          name: 'Explorer Lantern',
+          x: Math.min(0.98, Math.max(0.02, ex.x + ex.facing * 0.024)),
+          y: Math.min(0.98, Math.max(0.02, ex.y - 0.068)),
+          z: 0.14,
+          color: '#FFB84D',
+          intensity: 1.55,
+          radius: 0.30,
+          enabled: true,
+        });
+      }
+      // Up to 4 newest physics glow balls emit live normal-mapped WebGL light!
+      const activeBalls = glowBallsRef.current.slice(-4);
+      for (const b of activeBalls) {
+        boundLights.push({
+          id: `bound_ball_${b.id}`,
+          name: 'Glow Ball',
+          x: Math.min(0.98, Math.max(0.02, b.x)),
+          y: Math.min(0.98, Math.max(0.02, b.y)),
+          z: 0.12,
+          color: b.color,
+          intensity: 1.45,
+          radius: 0.27,
+          enabled: true,
+        });
+      }
       for (const inst of s.instances) {
         const def = defMapForLights.get(inst.kind);
         if (!def?.glowOffset?.emitPointLight) continue;
@@ -693,7 +918,132 @@ export const IslandStage: React.FC<IslandStageProps> = ({
           const isNightOrSunset =
             s.lighting.timePreset === 'night' || s.lighting.timePreset === 'sunset';
 
+          // Helper to draw Y-sorted playable Explorer character (with warm lantern)
+          let explorerDrawn = !isPlaying;
+          const drawExplorer = () => {
+            if (explorerDrawn) return;
+            explorerDrawn = true;
+            const ex = explorerRef.current;
+            const pShiftX = parallaxRef.current.x * s.lighting.depthParallax * (ex.y - 0.35) * 14;
+            const pShiftY = parallaxRef.current.y * s.lighting.depthParallax * (ex.y - 0.35) * 8;
+            const px = ex.x * STAGE_W + pShiftX;
+            const py = ex.y * STAGE_H + pShiftY;
+            const scale = s.stylePack.id === 'loft' ? 1.18 : 0.86;
+            const bob = Math.abs(Math.sin(ex.walkPhase)) * 5 * scale;
+            const stride = Math.sin(ex.walkPhase) * 6 * scale;
+
+            // Tap-to-walk target ripple ring
+            if (ex.targetX !== null && ex.targetY !== null && ex.rippleAge < 1) {
+              const tx = ex.targetX * STAGE_W;
+              const ty = ex.targetY * STAGE_H;
+              ctx.save();
+              ctx.strokeStyle = `rgba(255, 200, 102, ${(1 - ex.rippleAge) * 0.85})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(tx, ty, 10 + ex.rippleAge * 24, 4 + ex.rippleAge * 10, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            ctx.save();
+            ctx.translate(px, py);
+
+            // Soft contact shadow
+            ctx.fillStyle = 'rgba(20, 16, 12, 0.32)';
+            ctx.beginPath();
+            ctx.ellipse(0, 2 * scale, 18 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.scale(ex.facing * scale, scale);
+            ctx.translate(0, -bob);
+
+            // Legs
+            ctx.strokeStyle = '#2B2D42';
+            ctx.lineWidth = 5;
+            ctx.lineCap = 'round';
+            ctx.beginPath();
+            ctx.moveTo(-5, -16);
+            ctx.lineTo(-5 - stride * 0.65, -2);
+            ctx.moveTo(5, -16);
+            ctx.lineTo(5 + stride * 0.65, -2);
+            ctx.stroke();
+
+            // Cozy Explorer Coat (terracotta-amber)
+            ctx.fillStyle = '#D97736';
+            ctx.beginPath();
+            ctx.roundRect(-12, -46, 24, 32, 10);
+            ctx.fill();
+            ctx.strokeStyle = 'rgba(255,255,255,0.28)';
+            ctx.lineWidth = 1.2;
+            ctx.stroke();
+
+            // Cream Scarf
+            ctx.fillStyle = '#FEF3C7';
+            ctx.beginPath();
+            ctx.roundRect(-13, -49, 26, 8, 4);
+            ctx.fill();
+
+            // Head
+            ctx.fillStyle = '#FFE4C4';
+            ctx.beginPath();
+            ctx.arc(0, -60, 12.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Cozy Explorer Cap / Hair
+            ctx.fillStyle = '#3B2F2F';
+            ctx.beginPath();
+            ctx.arc(0, -63, 12.8, Math.PI, Math.PI * 2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.roundRect(-2, -65, 16, 4.5, 2);
+            ctx.fill();
+
+            // Expressive Eye
+            ctx.fillStyle = '#1E1B18';
+            ctx.beginPath();
+            ctx.arc(5, -60, 2, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Outstretched arm + glowing hand lantern
+            ctx.strokeStyle = '#C26227';
+            ctx.lineWidth = 4.5;
+            ctx.beginPath();
+            ctx.moveTo(6, -38);
+            ctx.lineTo(22, -36);
+            ctx.stroke();
+
+            // Lantern pole & warm glass bulb
+            ctx.strokeStyle = '#6B5344';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.moveTo(22, -46);
+            ctx.lineTo(22, -26);
+            ctx.stroke();
+
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            const lGrad = ctx.createRadialGradient(22, -38, 2, 22, -38, 56);
+            lGrad.addColorStop(0, 'rgba(255, 245, 200, 0.95)');
+            lGrad.addColorStop(0.3, 'rgba(255, 190, 88, 0.45)');
+            lGrad.addColorStop(1, 'rgba(255, 170, 60, 0)');
+            ctx.fillStyle = lGrad;
+            ctx.beginPath();
+            ctx.arc(22, -38, 56, 0, Math.PI * 2);
+            ctx.fill();
+            ctx.restore();
+
+            ctx.fillStyle = '#FFF5CC';
+            ctx.beginPath();
+            ctx.arc(22, -38, 5.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            ctx.restore();
+          };
+
           sorted.forEach((inst, zOrder) => {
+            if (!explorerDrawn && inst.y > explorerRef.current.y) {
+              drawExplorer();
+            }
             const def = defMap.get(inst.kind);
             if (!def) return;
             if (def.category === 'architecture' && !s.layers.architecture) return;
@@ -866,6 +1216,75 @@ export const IslandStage: React.FC<IslandStageProps> = ({
               ctx.restore();
             }
           });
+
+          // Draw explorer if in front of all sprites
+          if (!explorerDrawn) {
+            drawExplorer();
+          }
+
+          // Render Physics Glow Balls (motion comet trail + glossy glowing 3D orb + floor contact shadow)
+          if (glowBallsRef.current.length > 0) {
+            for (const b of glowBallsRef.current) {
+              const bx = b.x * STAGE_W;
+              const by = b.y * STAGE_H;
+              const fy = b.floorY * STAGE_H;
+              const heightAboveFloor = Math.max(0, fy - by);
+              const shadowScale = Math.max(0.32, 1 - heightAboveFloor / 260);
+
+              // Contact shadow on floor/rug
+              ctx.save();
+              ctx.fillStyle = `rgba(18, 14, 12, ${(0.28 * shadowScale).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.ellipse(bx, fy + 4, b.radius * 1.15 * shadowScale, b.radius * 0.4 * shadowScale, 0, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+
+              // Luminous motion trail
+              for (let ti = 0; ti < b.trail.length; ti++) {
+                const tp = b.trail[ti];
+                const ratio = (ti + 1) / b.trail.length;
+                ctx.save();
+                ctx.globalAlpha = ratio * 0.34;
+                ctx.fillStyle = b.color;
+                ctx.beginPath();
+                ctx.arc(tp.x * STAGE_W, tp.y * STAGE_H, b.radius * ratio * 0.72, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.restore();
+              }
+
+              // Outer optical glow halo
+              ctx.save();
+              ctx.globalCompositeOperation = 'screen';
+              const halo = ctx.createRadialGradient(bx, by, 2, bx, by, b.radius * 4.2);
+              halo.addColorStop(0, `${b.color}CC`);
+              halo.addColorStop(0.35, `${b.color}44`);
+              halo.addColorStop(1, `${b.color}00`);
+              ctx.fillStyle = halo;
+              ctx.beginPath();
+              ctx.arc(bx, by, b.radius * 4.2, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+
+              // Glossy 3D sphere body
+              ctx.save();
+              const sph = ctx.createRadialGradient(
+                bx - b.radius * 0.32,
+                by - b.radius * 0.32,
+                b.radius * 0.12,
+                bx,
+                by,
+                b.radius
+              );
+              sph.addColorStop(0, '#FFFFFF');
+              sph.addColorStop(0.38, b.color);
+              sph.addColorStop(1, '#1E1B2E');
+              ctx.fillStyle = sph;
+              ctx.beginPath();
+              ctx.arc(bx, by, b.radius, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.restore();
+            }
+          }
 
           // Ghost placement preview when in Place mode
           if (s.activeTool === 'place' && s.hoverPos) {
@@ -1212,6 +1631,25 @@ export const IslandStage: React.FC<IslandStageProps> = ({
 
     const { x, y } = getNormCoords(e);
 
+    if (activeTool === 'play') {
+      const minY = stylePack.id === 'loft' ? 0.68 : 0.28;
+      const maxY = stylePack.id === 'loft' ? 0.94 : 0.78;
+      explorerRef.current.targetX = Math.min(0.92, Math.max(0.08, x));
+      explorerRef.current.targetY = Math.min(maxY, Math.max(minY, y));
+      explorerRef.current.rippleAge = 0;
+      return;
+    }
+
+    if (activeTool === 'balls') {
+      dragRef.current = {
+        type: 'ball',
+        startNormX: x,
+        startNormY: y,
+      };
+      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
+      return;
+    }
+
     if (activeTool === 'torch') {
       torchColorIdxRef.current = (torchColorIdxRef.current + 1) % TORCH_PALETTE.length;
       return;
@@ -1313,7 +1751,41 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     }
   };
 
-  const handlePointerUp = () => {
+  const handlePointerUp = (e: React.PointerEvent) => {
+    const drag = dragRef.current;
+    if (drag.type === 'ball' && drag.startNormX !== undefined && drag.startNormY !== undefined) {
+      const end = getNormCoords(e);
+      const dx = end.x - drag.startNormX;
+      const dy = end.y - drag.startNormY;
+      const hasFlick = Math.hypot(dx, dy) > 0.015;
+      const vx = hasFlick
+        ? Math.max(-0.022, Math.min(0.022, dx * 0.14))
+        : (Math.random() - 0.5) * 0.016;
+      const vy = hasFlick
+        ? Math.max(-0.026, Math.min(0.014, dy * 0.14 - 0.008))
+        : -0.011 - Math.random() * 0.008;
+      const floorY =
+        stylePack.id === 'loft'
+          ? 0.76 + Math.random() * 0.14
+          : 0.58 + Math.random() * 0.18;
+      const color = BALL_COLORS[ballIdSeqRef.current % BALL_COLORS.length];
+      glowBallsRef.current.push({
+        id: ballIdSeqRef.current++,
+        x: drag.startNormX,
+        y: Math.min(floorY - 0.04, drag.startNormY),
+        vx,
+        vy,
+        floorY,
+        radius: stylePack.id === 'loft' ? 14 + Math.random() * 4 : 11 + Math.random() * 3,
+        color,
+        trail: [],
+      });
+      if (glowBallsRef.current.length > 14) {
+        glowBallsRef.current.shift();
+      }
+      onBallCountChange?.(glowBallsRef.current.length);
+      spawnBurst(drag.startNormX, drag.startNormY, [color, '#FFFFFF']);
+    }
     dragRef.current = { type: null };
   };
 
@@ -1368,12 +1840,21 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-[background] duration-700 ${backdropClass}`}
     >
       {/* Minimal Contextual Hint */}
-      {(isExploded || isMesh3d || activeTool === 'water' || activeTool === 'torch') && (
+      {(isExploded ||
+        isMesh3d ||
+        activeTool === 'water' ||
+        activeTool === 'torch' ||
+        activeTool === 'play' ||
+        activeTool === 'balls') && (
         <div className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 glass-pill px-3.5 py-1 rounded-full text-[11px] font-medium text-white/85 pointer-events-none">
           {isMesh3d
             ? t.hintMesh3d
             : isExploded
             ? t.hintExploded
+            : activeTool === 'play'
+            ? t.hintPlay
+            : activeTool === 'balls'
+            ? t.hintBalls
             : activeTool === 'torch'
             ? t.hintTorch
             : t.hintWater}

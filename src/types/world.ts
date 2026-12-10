@@ -16,7 +16,7 @@ export type LayerCategory = 'architecture' | 'foliage' | 'props';
 
 export type ViewMode = 'color' | 'mesh3d' | 'exploded' | 'depth' | 'normals';
 
-export type ToolMode = 'select' | 'place' | 'water' | 'torch' | 'light';
+export type ToolMode = 'select' | 'place' | 'play' | 'balls' | 'water' | 'torch' | 'light';
 
 export type TimePreset = 'golden' | 'noon' | 'sunset' | 'night';
 

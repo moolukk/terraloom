@@ -141,10 +141,13 @@ export const BUILTIN_STYLE_PACKS: StylePack[] = [
     depthUrl: '/assets/loft/terrain_depth.png',
     sprites: {
       sofa: '/assets/loft/sofa.png',
+      sofa_olive: '/assets/loft/sofa_olive.png',
       table: '/assets/loft/table.png',
       chair: '/assets/loft/chair.png',
       lamp: '/assets/loft/lamp.png',
+      lamp_noguchi: '/assets/loft/lamp_noguchi.png',
       plant: '/assets/loft/plant.png',
+      plant_fig: '/assets/loft/plant_fig.png',
     },
   },
   {

@@ -4,7 +4,9 @@ import {
   Droplets,
   Flashlight,
   FlipHorizontal2,
+  Gamepad2,
   MousePointer2,
+  Orbit,
   Plus,
   Sun,
   Trash2,
@@ -25,12 +27,14 @@ interface FloatingDockProps {
   activeTool: ToolMode;
   activePlaceKind: AssetKind;
   waterStrokeCount: number;
+  ballCount?: number;
   canUndo: boolean;
   selectedInstance: PlacedInstance | null;
   selectedInstanceDef: SpriteDefinition | null;
   onSelectTool: (tool: ToolMode) => void;
   onSelectPlaceKind: (kind: AssetKind) => void;
   onClearWater: () => void;
+  onClearBalls?: () => void;
   onUndo: () => void;
   onOpenAddSprite: () => void;
   onUpdateInstance: (id: string, patch: Partial<PlacedInstance>) => void;
@@ -45,12 +49,14 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
   activeTool,
   activePlaceKind,
   waterStrokeCount,
+  ballCount = 0,
   canUndo,
   selectedInstance,
   selectedInstanceDef,
   onSelectTool,
   onSelectPlaceKind,
   onClearWater,
+  onClearBalls,
   onUndo,
   onOpenAddSprite,
   onUpdateInstance,
@@ -61,6 +67,8 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
   const t = COPY[lang];
   const tools: Array<{ id: ToolMode; label: string; icon: React.ReactNode }> = [
     { id: 'select', label: t.toolMove, icon: <MousePointer2 className="w-4 h-4" /> },
+    { id: 'play', label: t.toolPlay, icon: <Gamepad2 className="w-4 h-4" /> },
+    { id: 'balls', label: t.toolBalls, icon: <Orbit className="w-4 h-4" /> },
     { id: 'water', label: t.toolWater, icon: <Droplets className="w-4 h-4" /> },
     { id: 'torch', label: t.toolSpotlight, icon: <Flashlight className="w-4 h-4" /> },
     { id: 'light', label: t.toolLight, icon: <Sun className="w-4 h-4" /> },
@@ -145,6 +153,15 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
               onClick={onClearWater}
               title={t.clearWater}
               className="w-9 h-10 rounded-xl flex items-center justify-center text-sky-300 hover:bg-sky-500/20 transition cursor-pointer"
+            >
+              <Trash2 className="w-3.5 h-3.5" />
+            </button>
+          )}
+          {ballCount > 0 && onClearBalls && (
+            <button
+              onClick={onClearBalls}
+              title={t.clearBalls}
+              className="w-9 h-10 rounded-xl flex items-center justify-center text-fuchsia-300 hover:bg-fuchsia-500/20 transition cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
             </button>
