@@ -1,5 +1,9 @@
 import React, { useEffect, useRef, useState } from 'react';
 import * as THREE from 'three';
+import { EffectComposer } from 'three/examples/jsm/postprocessing/EffectComposer.js';
+import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
+import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
+import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import {
   Compass,
   Eye,
@@ -18,7 +22,6 @@ import {
   buildSwayingGrassField,
   buildTerrainMesh,
   buildWaterSurface,
-  createToonGradientMap,
   getRiverCenterZ,
   getRoadMask,
   sampleTerrainHeight,
@@ -35,6 +38,7 @@ import {
   buildCottage3D,
   buildFloatingSkyIsland3D,
   buildFountain3D,
+  buildGodRays3D,
   buildLighthouse3D,
   buildMarketStall3D,
   buildSailboat3D,
@@ -50,6 +54,7 @@ import {
   type SkyBirdRig,
   type SkyChildRig,
 } from '../engine/skyWorld3d/builders';
+import { createPainterlyTexturePack } from '../engine/skyWorld3d/textures';
 import { skySound } from '../engine/soundscape';
 import type { Lang } from '../i18n';
 
@@ -165,10 +170,10 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     if (!container) return;
 
     const theme = SKY_WORLD_THEMES[styleId] || SKY_WORLD_THEMES.autumn;
-    const gradientMap = createToonGradientMap();
-    const bank: MaterialBank = createMaterialBank(theme, gradientMap);
+    const textures = createPainterlyTexturePack();
+    const bank: MaterialBank = createMaterialBank(theme, textures);
 
-    // 1) Renderer + Scene + Camera
+    // 1) Renderer + Scene + Camera + UnrealBloom Post-Processing (Sky: Children of the Light soft luminous glow!)
     const renderer = new THREE.WebGLRenderer({
       antialias: true,
       powerPreference: 'high-performance',
@@ -179,7 +184,7 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     renderer.shadowMap.enabled = true;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = theme.isNight ? 1.08 : 1.04;
+    renderer.toneMappingExposure = theme.isNight ? 1.12 : 1.06;
     container.innerHTML = '';
     container.appendChild(renderer.domElement);
 
@@ -192,6 +197,17 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       0.2,
       460
     );
+
+    const composer = new EffectComposer(renderer);
+    composer.addPass(new RenderPass(scene, camera));
+    const bloomPass = new UnrealBloomPass(
+      new THREE.Vector2(window.innerWidth, window.innerHeight),
+      theme.isNight ? 0.44 : 0.26, // Crisp vivid sky + dreamy golden glow strictly on lanterns, windows & wings!
+      0.68,
+      theme.isNight ? 0.74 : 0.92
+    );
+    composer.addPass(bloomPass);
+    composer.addPass(new OutputPass());
 
     // 2) Warm Stylized Lighting + Crisp Shadows
     const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiIntensity);
@@ -217,18 +233,22 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const playerLight = new THREE.PointLight(theme.lanternGlow, theme.isNight ? 3.2 : 1.1, 18, 1.5);
     scene.add(playerLight);
 
-    // 3) Sky Dome + 500m Terrain + Sparkling Water + 5,600 Swaying 3D Grass Blades
+    // 3) Sky Dome + Painterly Textured 420m Terrain + Cobblestone Plazas + Water + 11,500 Swaying Grass + God-Rays!
     const sky = buildSkyDome(theme);
     scene.add(sky.mesh);
 
-    const terrainMesh = buildTerrainMesh(theme, worldSeed, gradientMap);
+    const { terrain: terrainMesh, cobbleOverlay } = buildTerrainMesh(theme, worldSeed, textures);
     scene.add(terrainMesh);
+    scene.add(cobbleOverlay);
 
     const water = buildWaterSurface(theme);
     scene.add(water.mesh);
 
     const grass = buildSwayingGrassField(theme, worldSeed);
     scene.add(grass.mesh);
+
+    const godRays = buildGodRays3D(theme);
+    scene.add(godRays);
 
     // Collections for live animation
     const bridges: BridgeSpan[] = [];
@@ -647,9 +667,9 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const airPoints = new THREE.Points(ptGeo, ptMat);
     scene.add(airPoints);
 
-    // Position player right on the sunlit Town Avenue just inside the Arch Gate — Frame 1 immediately shows the bustling Fountain Plaza, Market Stalls, Twin Spinning Windmills, Bell Tower & Floating Sky Islands!
+    // Position player right on the sunlit Town Avenue centered on the curved cobblestone path!
     const pl = playerRef.current;
-    pl.x = 0;
+    pl.x = -1.8;
     pl.z = -31.5;
     pl.y = sampleWalkableHeight(pl.x, pl.z, 10, worldSeed, bridges, platforms).y;
     pl.vy = 0;
@@ -738,6 +758,7 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       camera.aspect = w / h;
       camera.updateProjectionMatrix();
       renderer.setSize(w, h);
+      composer.setSize(w, h);
     };
     window.addEventListener('resize', onResize);
 
@@ -842,6 +863,8 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
         : moving
         ? 0.42 + Math.sin(p.walkPhase * 0.5) * 0.1
         : 0.22 + Math.sin(timeSec * 2.2) * 0.05;
+      skyChild.scarfL.rotation.x = (p.gliding ? 1.15 : moving ? 0.65 : 0.3) + Math.sin(timeSec * 5.2) * 0.14;
+      skyChild.scarfR.rotation.x = (p.gliding ? 1.2 : moving ? 0.72 : 0.36) + Math.cos(timeSec * 4.8) * 0.14;
 
       const targetWing = p.gliding ? 1 : 0;
       p.wingOpen += (targetWing - p.wingOpen) * Math.min(1, dt * 8);
@@ -980,7 +1003,7 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       }
       posAttr.needsUpdate = true;
 
-      renderer.render(scene, camera);
+      composer.render();
 
       // Update Region & Altitude HUD + Projected Crisp 3D Town Beacon Pills!
       hudFrame++;
@@ -1062,8 +1085,9 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     return () => {
       cancelAnimationFrame(rafId);
       window.removeEventListener('resize', onResize);
+      composer.dispose();
       renderer.dispose();
-      gradientMap.dispose();
+      textures.dispose();
     };
   }, [styleId, worldSeed]);
 

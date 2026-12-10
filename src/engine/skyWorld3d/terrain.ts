@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import type { PainterlyTexturePack } from './textures';
 
 export type WorldStyleId = 'autumn' | 'ghibli' | 'pixel' | 'cyber';
 
@@ -384,13 +385,13 @@ export function createToonGradientMap(): THREE.DataTexture {
   return tex;
 }
 
-// ---------- Build 500m x 500m Vertex-Colored Stylized Terrain Mesh ----------
+// ---------- Build 420m x 420m Painterly Textured Stylized Terrain + Cobblestone Town Plazas ----------
 
 export function buildTerrainMesh(
   theme: SkyWorldTheme,
   seed: number,
-  gradientMap: THREE.DataTexture
-): THREE.Mesh {
+  textures: PainterlyTexturePack
+): { terrain: THREE.Mesh; cobbleOverlay: THREE.Mesh } {
   const SIZE = 420;
   const SEG = 176;
   const geo = new THREE.PlaneGeometry(SIZE, SIZE, SEG, SEG);
@@ -428,24 +429,20 @@ export function buildTerrainMesh(
     tmp.copy(cGrassBase).lerp(cGrassTip, smoothstep(0.32, 0.72, n1));
     tmp.lerp(cGrassPatch, smoothstep(0.45, 0.85, n2) * 0.35);
 
-    // Subtle elevation sunlit highland tint
     if (y > 8) {
       tmp.lerp(cGrassTip, Math.min(0.28, (y - 8) * 0.025));
     }
 
-    // Shoreline sand/pebbles near water
     if (y < WATER_LEVEL + 0.85) {
       const bank = 1 - smoothstep(WATER_LEVEL - 0.3, WATER_LEVEL + 0.85, y);
       tmp.lerp(cSand, bank * 0.85);
     }
 
-    // Cobblestone road & town plazas
     const road = getRoadMask(x, z);
     if (road > 0.02 && y > WATER_LEVEL + 0.2) {
-      tmp.lerp(cPath, road * 0.9);
+      tmp.lerp(cPath, road * 0.92);
     }
 
-    // Steep cliff rock faces
     const slope = 1 - Math.max(0, Math.min(1, ny));
     if (slope > 0.16) {
       tmp.lerp(cRock, smoothstep(0.16, 0.38, slope));
@@ -458,15 +455,55 @@ export function buildTerrainMesh(
 
   geo.setAttribute('color', new THREE.BufferAttribute(colors, 3));
 
-  const mat = new THREE.MeshToonMaterial({
+  const mat = new THREE.MeshStandardMaterial({
     vertexColors: true,
-    gradientMap,
+    map: textures.meadowGrass,
+    roughness: 0.94,
+    metalness: 0.0,
   });
 
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.receiveShadow = true;
-  mesh.castShadow = false;
-  return mesh;
+  const terrain = new THREE.Mesh(geo, mat);
+  terrain.receiveShadow = true;
+  terrain.castShadow = false;
+
+  // Hand-painted Cobblestone Overlay smoothly feathered into meadow grass along roads & town plazas!
+  const cobGeo = new THREE.PlaneGeometry(140, 120, 128, 112);
+  cobGeo.rotateX(-Math.PI / 2);
+  cobGeo.translate(0, 0, -44);
+  const cPos = cobGeo.attributes.position as THREE.BufferAttribute;
+  const cAlpha = new Float32Array(cPos.count);
+  for (let i = 0; i < cPos.count; i++) {
+    const x = cPos.getX(i);
+    const z = cPos.getZ(i);
+    const y = sampleTerrainHeight(x, z, seed);
+    const road = getRoadMask(x, z);
+    cPos.setY(i, y + 0.04);
+    cAlpha[i] = y > WATER_LEVEL + 0.25 ? smoothstep(0.14, 0.72, road) : 0;
+  }
+  cobGeo.setAttribute('aRoadAlpha', new THREE.BufferAttribute(cAlpha, 1));
+  cobGeo.computeVertexNormals();
+
+  const cobMat = new THREE.MeshStandardMaterial({
+    map: textures.cobbleStone,
+    color: new THREE.Color(theme.isNight ? '#8E8BA8' : '#F4E8D4'),
+    roughness: 0.88,
+    metalness: 0.02,
+    transparent: true,
+    depthWrite: false,
+    polygonOffset: true,
+    polygonOffsetFactor: -1,
+  });
+  cobMat.onBeforeCompile = (shader) => {
+    shader.vertexShader = shader.vertexShader
+      .replace('void main() {', 'attribute float aRoadAlpha;\nvarying float vRoadAlpha;\nvoid main() {\n  vRoadAlpha = aRoadAlpha;');
+    shader.fragmentShader = shader.fragmentShader
+      .replace('void main() {', 'varying float vRoadAlpha;\nvoid main() {')
+      .replace('#include <dithering_fragment>', 'gl_FragColor.a *= vRoadAlpha;\n#include <dithering_fragment>');
+  };
+  const cobbleOverlay = new THREE.Mesh(cobGeo, cobMat);
+  cobbleOverlay.receiveShadow = true;
+
+  return { terrain, cobbleOverlay };
 }
 
 // ---------- Stylized Sky Dome Shader ----------
@@ -645,14 +682,16 @@ export function buildSwayingGrassField(
   mesh: THREE.InstancedMesh;
   uniforms: Record<string, THREE.IUniform>;
 } {
-  const COUNT = 6400;
-  // Soft fine Ghibli grass tuft (2 slender crossed blades per instance)
+  const COUNT = 11500;
+  // Lush slender curved Ghibli grass cluster (3 delicate blades fanning softly)
   const geo = new THREE.BufferGeometry();
   const verts = new Float32Array([
-    -0.075, 0, 0,  0.075, 0, 0,  0.0, 0.48, 0.03,
-    -0.035, 0, -0.068,  0.035, 0, 0.068,  -0.02, 0.44, 0.02,
+    -0.06, 0, 0,  0.06, 0, 0,  0.02, 0.56, 0.04,
+    -0.03, 0, -0.055,  0.03, 0, 0.055,  -0.04, 0.48, 0.03,
+    -0.045, 0, 0.03,  0.045, 0, -0.03,  0.03, 0.42, -0.04,
   ]);
   const uvs = new Float32Array([
+    0, 0, 1, 0, 0.5, 1,
     0, 0, 1, 0, 0.5, 1,
     0, 0, 1, 0, 0.5, 1,
   ]);
