@@ -99,6 +99,10 @@ interface IslandStageProps {
   skyBgOverride?: string | null;
   studioOpen?: boolean;
   hideHint?: boolean;
+  cameraZoom?: number;
+  onChangeCameraZoom?: (zoom: number) => void;
+  explorerPosRef?: React.MutableRefObject<{ x: number; y: number }>;
+  paused?: boolean;
   lang: Lang;
 }
 
@@ -145,6 +149,10 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   skyBgOverride = null,
   studioOpen = false,
   hideHint = false,
+  cameraZoom = 1,
+  onChangeCameraZoom,
+  explorerPosRef,
+  paused = false,
   lang,
 }) => {
   const t = COPY[lang];
@@ -180,6 +188,15 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   onEnterPortalRef.current = onEnterPortal;
   const langRef = useRef<Lang>(lang);
   langRef.current = lang;
+  const pausedRef = useRef<boolean>(paused);
+  pausedRef.current = paused;
+  const targetZoomRef = useRef<number>(cameraZoom);
+  targetZoomRef.current = cameraZoom;
+  const followCamRef = useRef<{ zoom: number; cx: number; cy: number }>({
+    zoom: cameraZoom,
+    cx: 0.5,
+    cy: 0.5,
+  });
   const keysDownRef = useRef<Set<string>>(new Set());
   const explorerRef = useRef<{
     x: number;
@@ -262,9 +279,23 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     };
   }, [stylePack.id]);
 
-  // WASD / Arrow keys + Space Light Call (always active in color mode!)
+  // Sync traveler coordinates back when exiting HD-2D First-Person mode
+  useEffect(() => {
+    if (!paused && explorerPosRef?.current) {
+      explorerRef.current.x = explorerPosRef.current.x;
+      explorerRef.current.y = explorerPosRef.current.y;
+      explorerRef.current.targetX = null;
+      explorerRef.current.targetY = null;
+    }
+    if (paused) {
+      keysDownRef.current.clear();
+    }
+  }, [paused, explorerPosRef]);
+
+  // WASD / Arrow keys + Space Light Call (always active in color mode when not paused!)
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
+      if (pausedRef.current) return;
       if (stateRef.current.viewMode !== 'color') return;
       if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
       if (e.code === 'Space') {
@@ -576,6 +607,10 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     let frame = 0;
 
     const tick = (now: number) => {
+      if (pausedRef.current) {
+        rafId = requestAnimationFrame(tick);
+        return;
+      }
       frame++;
       const s = stateRef.current;
       const timeSec = now * 0.001;
@@ -671,6 +706,30 @@ export const IslandStage: React.FC<IslandStageProps> = ({
           }
         }
         ex.rippleAge = Math.min(1, ex.rippleAge + 0.032);
+        if (explorerPosRef) {
+          explorerPosRef.current = { x: ex.x, y: ex.y };
+        }
+
+        // Smooth Zoom-In Follow Camera (1.0x full island <-> 2.8x close-up follow on Sky-Child!)
+        if (wrapperRef.current && s.viewMode === 'color') {
+          const fc = followCamRef.current;
+          const tz = Math.max(1, Math.min(2.8, targetZoomRef.current));
+          fc.zoom += (tz - fc.zoom) * 0.12;
+          const followWeight = Math.min(1, Math.max(0, (fc.zoom - 1.02) / 0.55));
+          const clampedX = Math.max(0.16, Math.min(0.84, ex.x));
+          const clampedY = Math.max(0.22, Math.min(0.76, ex.y - 0.03));
+          const goalCx = 0.5 + (clampedX - 0.5) * followWeight;
+          const goalCy = 0.5 + (clampedY - 0.5) * followWeight;
+          fc.cx += (goalCx - fc.cx) * 0.1;
+          fc.cy += (goalCy - fc.cy) * 0.1;
+          if (fc.zoom > 1.005) {
+            const dxPct = (0.5 - fc.cx) * 100 * followWeight;
+            const dyPct = (0.5 - fc.cy) * 100 * followWeight;
+            wrapperRef.current.style.transform = `scale(${fc.zoom.toFixed(4)}) translate3d(${dxPct.toFixed(3)}%, ${dyPct.toFixed(3)}%, 0px)`;
+          } else {
+            wrapperRef.current.style.transform = 'rotateX(0deg) rotateZ(0deg) scale(1)';
+          }
+        }
 
         // Check if traveler walked into an active edge Sky-Portal!
         if (now > portalCooldownRef.current && portalsRef.current.length > 0 && onEnterPortalRef.current) {
@@ -1866,11 +1925,17 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     <div
       style={stageBgStyle}
       onWheel={(e) => {
-        if (!isMesh3d) return;
-        setMeshOrbit((prev) => ({
-          ...prev,
-          zoom: Math.max(0.65, Math.min(1.65, prev.zoom - e.deltaY * 0.0008)),
-        }));
+        if (isMesh3d) {
+          setMeshOrbit((prev) => ({
+            ...prev,
+            zoom: Math.max(0.65, Math.min(1.65, prev.zoom - e.deltaY * 0.0008)),
+          }));
+          return;
+        }
+        if (viewMode === 'color' && onChangeCameraZoom) {
+          const next = Math.max(1, Math.min(2.8, Number((cameraZoom - e.deltaY * 0.0014).toFixed(2))));
+          if (next !== cameraZoom) onChangeCameraZoom(next);
+        }
       }}
       className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-[background] duration-1000 ${backdropClass}`}
     >
@@ -1881,6 +1946,18 @@ export const IslandStage: React.FC<IslandStageProps> = ({
           <div className="sky-cloud sky-cloud-2" />
           <div className="sky-cloud sky-cloud-3" />
         </div>
+      )}
+
+      {/* Soft storybook edge vignette when zoomed in close */}
+      {viewMode === 'color' && cameraZoom > 1.2 && (
+        <div
+          className="pointer-events-none absolute inset-0 z-15 transition-opacity duration-500"
+          style={{
+            opacity: Math.min(0.85, (cameraZoom - 1.2) / 1.1),
+            background:
+              'radial-gradient(ellipse at 50% 50%, rgba(0,0,0,0) 52%, rgba(16,12,10,0.42) 100%)',
+          }}
+        />
       )}
 
       {/* Subtle Poetic Contextual Hint — smoothly yields to active toast and shifts down only when Studio bar is open */}

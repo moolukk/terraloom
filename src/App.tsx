@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ChevronDown,
   Download,
+  Eye,
   FolderUp,
   Layers,
   Loader2,
@@ -11,6 +12,8 @@ import {
   Volume2,
   VolumeX,
   Wrench,
+  ZoomIn,
+  ZoomOut,
 } from 'lucide-react';
 import type {
   ApiSettings,
@@ -41,6 +44,7 @@ import { skySound } from './engine/soundscape';
 import { DEFAULT_API_SETTINGS, trimTransparentPng } from './services/nanoBanana';
 import { exportGameAssetPackZip } from './engine/exporter';
 import { IslandStage } from './components/IslandStage';
+import { FirstPersonStage } from './components/FirstPersonStage';
 import { FloatingDock } from './components/FloatingDock';
 import { LayersPopover, LightingPopover, ProjectDrawer } from './components/FloatingPanels';
 import { ProjectModal, type ProjectModalTab } from './components/ProjectModal';
@@ -95,6 +99,9 @@ export default function App() {
   const [callSignal, setCallSignal] = useState<number>(0);
   const [skyBgOverride, setSkyBgOverride] = useState<string | null>(null);
   const [portalFlash, setPortalFlash] = useState<boolean>(false);
+  const [cameraZoom, setCameraZoom] = useState<number>(1);
+  const [firstPersonOpen, setFirstPersonOpen] = useState<boolean>(false);
+  const explorerPosRef = useRef<{ x: number; y: number }>({ x: 0.48, y: 0.57 });
 
   const [layers, setLayers] = useState<LayerVisibility>({
     terrain: true,
@@ -270,6 +277,20 @@ export default function App() {
       ) {
         return;
       }
+      if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !modalOpen) {
+        e.preventDefault();
+        setFirstPersonOpen((v) => {
+          const next = !v;
+          if (next) {
+            setStudioOpen(false);
+            setActivePopover(null);
+            setDrawerOpen(false);
+            setViewMode('color');
+          }
+          return next;
+        });
+        return;
+      }
       if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
         handleConjureNewSpace();
@@ -291,6 +312,10 @@ export default function App() {
         updateCurrentProject((p) => ({ ...p, instances: prev }));
       }
       if (e.key === 'Escape') {
+        if (firstPersonOpen) {
+          setFirstPersonOpen(false);
+          return;
+        }
         setActivePopover(null);
         setDrawerOpen(false);
         setSelectedInstanceId(null);
@@ -299,7 +324,7 @@ export default function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedInstanceId, currentProject, history, lang, viewMode]);
+  }, [selectedInstanceId, currentProject, history, lang, viewMode, firstPersonOpen, modalOpen]);
 
   const handlePlaceInstance = (kind: AssetKind, x: number, y: number) => {
     setHistory((h) => [...h.slice(-20), currentProject.instances]);
@@ -551,9 +576,35 @@ export default function App() {
         callSignal={callSignal}
         skyBgOverride={skyBgOverride}
         studioOpen={studioOpen}
-        hideHint={Boolean(toast)}
+        hideHint={Boolean(toast) || firstPersonOpen}
+        cameraZoom={cameraZoom}
+        onChangeCameraZoom={setCameraZoom}
+        explorerPosRef={explorerPosRef}
+        paused={firstPersonOpen}
         lang={lang}
       />
+
+      {/* HD-2D First-Person / Over-Shoulder Dive-In World View */}
+      {firstPersonOpen && (
+        <FirstPersonStage
+          stylePack={currentProject.stylePack}
+          spriteDefs={currentProject.spriteDefs}
+          instances={currentProject.instances}
+          lighting={currentProject.lighting}
+          waterStrokes={currentProject.waterStrokes}
+          windEnabled={windEnabled}
+          windStrength={windStrength}
+          portals={activePortals}
+          explorerPosRef={explorerPosRef}
+          callSignal={callSignal}
+          onEnterPortal={handleEnterPortal}
+          onConjureNewSpace={handleConjureNewSpace}
+          onTriggerLightCall={() => setCallSignal((c) => c + 1)}
+          onExit={() => setFirstPersonOpen(false)}
+          hideHint={Boolean(toast)}
+          lang={lang}
+        />
+      )}
 
       {/* TOP-LEFT: Minimal Game World Pill + Audio + Language */}
       <div className="fixed top-4 left-4 z-30 flex items-center gap-2">
@@ -594,6 +645,21 @@ export default function App() {
         >
           {lang === 'en' ? '中' : 'EN'}
         </button>
+
+        {!firstPersonOpen && viewMode === 'color' && (
+          <button
+            onClick={() => setCameraZoom((z) => (z > 1.3 ? 1 : 2.2))}
+            title={t.zoomTip}
+            className={`glass-pill h-9 px-3 rounded-full flex items-center gap-1.5 text-[11px] font-semibold transition cursor-pointer ${
+              cameraZoom > 1.15
+                ? 'bg-amber-300/25 text-amber-100 border-amber-300/40'
+                : 'text-white/80 hover:text-white hover:bg-white/15'
+            }`}
+          >
+            {cameraZoom > 1.3 ? <ZoomOut className="w-3.5 h-3.5" /> : <ZoomIn className="w-3.5 h-3.5" />}
+            <span className="font-mono">{cameraZoom.toFixed(1)}×</span>
+          </button>
+        )}
       </div>
 
       {/* TOP-CENTER: Only visible when user expands Studio mode — keeps sky 100% pure by default! */}
@@ -619,9 +685,26 @@ export default function App() {
         </div>
       )}
 
-      {/* TOP-RIGHT: Minimal Studio Toggle (expands Light / Layers / AI / Export on demand) */}
-      <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5">
-        {studioOpen && (
+      {/* TOP-RIGHT: First-Person Dive-In + Minimal Studio Toggle */}
+      {!firstPersonOpen && (
+        <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5">
+          {!studioOpen && (
+            <button
+              onClick={() => {
+                setStudioOpen(false);
+                setActivePopover(null);
+                setDrawerOpen(false);
+                setViewMode('color');
+                setFirstPersonOpen(true);
+              }}
+              title={t.enterWorldTip}
+              className="h-9 px-3.5 rounded-full bg-gradient-to-r from-amber-300 via-amber-200 to-sky-200 hover:brightness-105 text-zinc-950 font-semibold flex items-center gap-1.5 text-xs shadow-lg border border-white/50 transition cursor-pointer"
+            >
+              <Eye className="w-3.5 h-3.5" />
+              <span>{t.btnEnterWorld}</span>
+            </button>
+          )}
+          {studioOpen && (
           <div className="glass-pill p-1 rounded-full flex items-center gap-0.5">
             <button
               onClick={() => {
@@ -710,9 +793,11 @@ export default function App() {
           <Plus className="w-4 h-4" />
         </button>
       </div>
+      )}
 
       {/* BOTTOM-CENTER: Clean Sky-Game Hotbar */}
-      <FloatingDock
+      {!firstPersonOpen && (
+        <FloatingDock
         stylePack={currentProject.stylePack}
         spriteDefs={currentProject.spriteDefs}
         activeTool={activeTool}
@@ -748,6 +833,7 @@ export default function App() {
         onDeleteInstance={handleDeleteInstance}
         lang={lang}
       />
+      )}
 
       {/* Collapsible Drawers */}
       <ProjectDrawer
