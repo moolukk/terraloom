@@ -1,42 +1,41 @@
 # TerraLoom
 
-**Walkable floating sky worlds made from Nano Banana 3 layered PNGs — explore, call out light, cross portals, and conjure new spaces on the spot.**
+**Walk, glide, and build across stylized 3D Sky-inspired open towns & Nano Banana 3 layered floating worlds — live in the browser.**
 
-*An open-source poetic 2.5D/3D floating-island sandbox inspired by **Sky: Children of the Light** and painted diorama art — zero API key required to play.*
+*An open-source playable 3D open-town sandbox + Nano Banana 3 layered 2.5D/3D spatial studio inspired by **Sky: Children of the Light** and Studio Ghibli art — zero API key required to play.*
 
-**[Play Live on Vercel](https://terraloom-hazel.vercel.app/?lang=en)** · [中文说明](#中文简介) · [Quick Start](#quick-start) · [Agent Skill (`SKILL.md`)](./SKILL.md)
+**[Play Live on Vercel](https://terraloom-hazel.vercel.app/?lang=en)** · **[中文体验版](https://terraloom-hazel.vercel.app/?lang=zh)** · [中文说明](#中文简介) · [Quick Start](#quick-start) · [Agent Skill (`SKILL.md`)](./SKILL.md)
 
 ---
 
 <p align="center">
-  <img src="./docs/media/sky-autumn.jpg" width="49%" alt="Autumn Sky Valley — Walkable Floating Island" />
-  <img src="./docs/media/sky-lightcall.jpg" width="49%" alt="Sky-Inspired Golden Light Call Shockwave" />
+  <img src="./docs/media/true3d-autumn-town.jpg" width="49%" alt="Amberhill Windmill Town — 3D Plaza, Festoon Lanterns & Companions" />
+  <img src="./docs/media/true3d-gliding-sky.jpg" width="49%" alt="Soaring on Feathered Light Wings Toward Sculpted Waterfall Sky Sanctuary" />
 </p>
 <p align="center">
-  <img src="./docs/media/sky-sakura.jpg" width="49%" alt="Walking Through an Edge Portal into Sakura Sky Valley" />
-  <img src="./docs/media/sky-conjure.jpg" width="49%" alt="Instant New Space Conjuring with Carved River" />
+  <img src="./docs/media/true3d-starlight-town.jpg" width="49%" alt="Starlight Dusk Town with UnrealBloom Lantern Strings & Companions" />
+  <img src="./docs/media/sky-autumn.jpg" width="49%" alt="Nano Banana 3 Layered Floating-Island Diorama Studio" />
 </p>
 
 ## What You Can Do
 
-- **Walk & Glide Naturally From Frame One**
-  Move the hand-painted **Sky-Child** traveler across floating islands with `WASD` / Arrow keys or by clicking/tapping anywhere. Full Y-sorting lets you walk behind cottages, windmills, trees, and across arched stone bridges, leaving stardust cape trails, water splash ripples, and proximity-lit lanterns as you pass.
-- **Light Call (`Space` or Star Button)**
-  Send out an expanding golden *Sky*-inspired light wave with a procedural pentatonic bell/harp chime (`Web Audio API`) that awakens nearby lanterns and cottages.
-- **Step Through Glowing Sky-Portals**
-  Walk into any luminous portal arch at the edge of an island (or click it) to pass through a cloud flash directly into another connected world:
-  - **Autumn Sky Valley** (`autumn`) — golden floating valley with warm cottages, spinning windmill, drifting autumn leaves, and sunbeams
-  - **Sakura Sky Valley** (`ghibli`) — painterly spring floating island with stone lanterns and drifting sakura petals
-  - **Pixel Starlight** (`pixel`) — crisp 16-bit twilight island with fireflies
-  - **Neon Rain Isle** (`cyber`) — atmospheric rain-lit neon street island with dedicated normal/depth maps
-- **Conjure a New Space Anytime (`New Space` / `R`)**
-  Generate a fresh walkable island layout, carved glowing river, and sky atmosphere in 0.3 seconds — or open `+` to conjure brand-new Nano Banana 3 transparent sprites and custom worlds with your own prompt.
-- **Shape the Island Live**
-  Carve luminous streams that bloom wildflowers along the banks, sprout cottages, windmills, bridges, trees, and stone lanterns directly underfoot, or rearrange anything on the fly.
-- **Studio Drawer (On-Demand 3D & Game-Engine Export)**
-  Keep the sky pure while exploring, or click **Studio** in the top-right corner to inspect the **3D Exploded Layer Stack**, **54,000-Tri WebGL Depth Mesh & Point Cloud**, **Depth / Normal Channels**, dynamic WebGL relighting, and one-click `.zip` export (**Godot 4 `.tscn`**, **Unity 2D**, **Phaser 3**).
-- **Full EN / 中文 UI & Agent-Native Workflow**
-  Auto-detects browser language with one-click `EN / 中` toggle (`?lang=en` / `?lang=zh`), drag-and-drop PNG/ZIP import, and [`SKILL.md`](./SKILL.md) + `npm run add-pack` so any AI coding agent can author and register new worlds.
+### 1. True Stylized 3D Open Town World (`Three.js` + Custom Ghibli / Sky Shaders)
+- **4 Connected 3D Towns & Floating Sky Sanctuaries**
+  - **Amberhill Windmill Town** — cobblestone fountain plaza with arcing water jets, overhead catenary festoon lantern strings, shuttered half-timbered townhouses with balconies & roof dormers, striped market stalls, walkable stone arch bridge, walk-through town gate, twin spinning windmills, and swinging bell tower.
+  - **Sakura Terrace Town** (East Highlands) — elevated mountain town framed by curved-branch backlit Ghibli SSS trees.
+  - **Sunharbor Lighthouse Town** (West Lakefront) — 21m rotating coastal lighthouse, wooden piers, and gently bobbing sailboats.
+  - **Cloudspire Sky Sanctuaries** (North Sky) — sculpted rocky floating sky-islands with cascading animated waterfalls you can fly up to and land on.
+- **Sky-Child Movement, Winged Gliding & Responsive Companions**
+  - Walk/sprint (`WASD` / `Shift`), 360° orbit (`Drag`), scroll seamlessly between **First-Person (`V`)**, **Over-Shoulder**, and **Wide Aerial** views.
+  - Press `F` or double-tap `Space` to unfold **feathered golden Starlight Wings** and soar past luminous **Sky-Mantas** and soaring birds over 26,000 interactive foot-parting wind-grass blades.
+  - Tap `Space` (`Light Call`) to send out an expanding golden shockwave + pentatonic chime (`Web Audio API`) — **nearby strolling AI Sky-Child companions chime back** with their own pastel light spheres!
+- **Live 3D World Building & Instant Atmosphere Remix**
+  - Pick **House / Windmill / Tree / Lantern / Arch** in the bottom bar and click anywhere on the 3D hills or streets to sprout real 3D architecture with spring pop-in animation.
+  - Switch live across **4 visual worlds** (`Autumn Valley`, `Sakura Highlands`, `Starlight Dusk`, `Neon Harbor`) or press `R` (`New Space`) to conjure a fresh valley seed instantly.
+
+### 2. Nano Banana 3 Layered Island Studio (`Island Studio` Toggle)
+- Click **Island Studio** in the top-right to switch anytime to the Nano Banana 3 layered 2.5D floating-island sandbox:
+  - Native transparent RGBA layers, river carving brush, smooth `1.0×–2.8×` zoom-in follow camera, glowing edge portals, **3D Exploded Layer Stack**, **54,000-Tri WebGL Depth Mesh & Point Cloud**, **Depth / Normal Channels**, drag-and-drop PNG/ZIP import, optional live Gemini Nano Banana 3 generation, and one-click `.zip` export (**Godot 4 `.tscn`**, **Unity 2D**, **Phaser 3**).
 
 ---
 
@@ -49,45 +48,31 @@ npm install
 npm run dev
 ```
 
-Open `http://localhost:5178/` in your browser. All 4 connected sky worlds, Light Call chimes, portals, New Space conjuring, and 3D Studio views work locally with zero API keys.
+Open `http://localhost:5178/` in your browser. Everything works locally with zero API keys.
 
-### Optional: Live Nano Banana 3 Generation in UI
+### Optional: Live Nano Banana 3 Generation & Agent Pack CLI
 
-Click **Studio → AI** (or `+` in the top-right) and enter your own Gemini API key (`gemini-nano-banana-3`) or OpenRouter key to conjure brand-new transparent RGBA sprites or worlds from a prompt. Keys stay strictly in your browser `localStorage`.
-
-### Adding a New World Pack via CLI / Agent
-
-```bash
-node scripts/add-pack.mjs \
-  --id winter \
-  --name "Winter Sky Isle" \
-  --dir ./raw_winter \
-  --accent "#38BDF8" \
-  --particles fireflies
-```
-
-See [`SKILL.md`](./SKILL.md) for the asset layout and prompt guidelines.
+- Click **Island Studio → Studio → AI** to enter your own Gemini (`gemini-nano-banana-3`) or OpenRouter key (stored strictly in browser `localStorage`).
+- See [`SKILL.md`](./SKILL.md) and `npm run add-pack` for agent-native world-pack authoring.
 
 ---
 
 ## Tech Stack
 
 - **Frontend**: React 19, TypeScript, Vite 6, Tailwind CSS v4
-- **Rendering**: Custom WebGL shader pipeline (`src/engine/webglRelight.ts`) for tangent-space normal relighting and depth-displaced 220×124 3D mesh / point cloud + layered 2D canvas compositor (`src/components/IslandStage.tsx`)
-- **Audio & Realms**: Procedural Web Audio pentatonic chime synthesizer (`src/engine/soundscape.ts`), connected Sky-Portal graph & 0.3s procedural space conjurer (`src/engine/skyRealms.ts`)
-- **Persistence & Export**: IndexedDB multi-project store (`src/engine/projectStore.ts`) + JSZip game-engine exporter (`src/engine/exporter.ts`)
+- **3D Open World**: Three.js (`EffectComposer` + `UnrealBloomPass` + `OutputPass`), procedural painterly textures & bump maps (`src/engine/skyWorld3d/textures.ts`), custom GLSL wind-grass / Ghibli SSS foliage / waterfall / horizon cloud-sea shaders (`src/engine/skyWorld3d/shaders.ts`), procedural 3D towns & Sky-Child/Sky-Manta rigs (`src/engine/skyWorld3d/builders.ts`)
+- **2.5D Layered Studio**: Custom WebGL normal-relighting & depth-mesh pipeline (`src/engine/webglRelight.ts`), Web Audio pentatonic soundscape (`src/engine/soundscape.ts`), IndexedDB store & JSZip engine exporter
 
 ---
 
 ## 中文简介
 
-**TerraLoom** 是一个开源的浏览器端可漫游浮空世界沙盒，结合了《光·遇》式诗意氛围、手绘浮空岛美术与 Nano Banana 3 原生透明图层（免 API Key 开箱即玩）：
+**TerraLoom** 是一个开源的浏览器端 **真 3D 风格化开放城镇沙盒 + Nano Banana 3 分层浮空岛工坊**，融合了《光·遇》式诗意氛围与吉卜力手绘光影（免 API Key 开箱即玩）：
 
-- **自然漫游**：打开网页即进入阳光洒落的浮空岛，用 `WASD` / 方向键或点击地面即可操控星斗篷旅人穿梭在小屋、风车、石桥与树林之间，自带真实前后遮挡、星尘拖尾、踏水涟漪与走近自动点亮的石灯。
-- **光之呼唤（`Space` 空格 / 星光按钮）**：向四周荡开金色半透明光波，并伴随 Web Audio 实时合成的五声音阶钟琴和弦，同时唤醒沿途灯光。
-- **实体传送门串游 4 大世界**：走到岛屿边缘发光的传送门（或点击它），穿过云光转场直接抵达下一座浮空岛（暖秋浮空谷 ↔ 樱风春日谷 ↔ 像素星尘村 ↔ 雨夜霓虹岛）。
-- **随手变出新空间（`变新空间` / `R`）**：0.3 秒即时重塑可漫游的浮空岛格局、流光溪流与天光氛围，也可随时手绘引水、种下建筑与树林，或接上 Nano Banana 3 提示词现场生成新世界。
-- **纯净界面 + 按需工坊**：默认收起所有开发调试栏，点击右上角 **工坊（Studio）** 即可切换 `3D分层`、`54,000 面 WebGL 3D 网格 / 点云`、`深度 / 法线贴图` 及一键导出 **Godot 4 / Unity / Phaser** 游戏资产包。
+- **真 3D 开放城镇漫游与展翼飞行**：打开即置身于带悬链暖光灯串、弧形喷泉、旋转大风车、老虎窗百叶木屋、集市摊位、石拱桥与 7 孔高架水渠的 3D 城镇；支持 **第一视角 / 越肩漫游** 切换，按 `F` 或连按空格展开金色羽毛光翼，飞越 26,000 株随脚步拨开的交互风浪草海，与发光白光鲲一同飞上带动态瀑布的雕塑浮空圣殿。
+- **光之呼唤与同伴回鸣**：按空格发出金色光波与五声音阶钟琴声，广场上自由漫步的星斗篷同伴会实时回鸣出各自颜色的光球波纹。
+- **随手现场造镇 & 4 套画风秒切**：底部栏可直接点选木屋/风车/树林/路灯/城门，点击 3D 地面实时种下立体建筑；一键切换 **暖秋风车谷 / 樱风春日城 / 暮光星尘镇 / 雨夜浮空港**，按 `R` 即时重塑山谷。
+- **一键切入 Nano Banana 3 浮空工坊**：点击右上角 **浮空工坊** 即可使用原生透明图层、引水成溪、`3D分层`、`54,000 面 WebGL 3D 深度网格 / 点云`、及一键导出 **Godot 4 / Unity / Phaser** 游戏资产包。
 
 ## License
 
