@@ -17,6 +17,7 @@ import type {
   StylePack,
   ToolMode,
 } from '../types/world';
+import { COPY, getSpriteLabel, type Lang } from '../i18n';
 
 interface FloatingDockProps {
   stylePack: StylePack;
@@ -35,6 +36,7 @@ interface FloatingDockProps {
   onUpdateInstance: (id: string, patch: Partial<PlacedInstance>) => void;
   onDuplicateInstance: (id: string) => void;
   onDeleteInstance: (id: string) => void;
+  lang: Lang;
 }
 
 export const FloatingDock: React.FC<FloatingDockProps> = ({
@@ -54,12 +56,14 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
   onUpdateInstance,
   onDuplicateInstance,
   onDeleteInstance,
+  lang,
 }) => {
+  const t = COPY[lang];
   const tools: Array<{ id: ToolMode; label: string; icon: React.ReactNode }> = [
-    { id: 'select', label: '移动', icon: <MousePointer2 className="w-4 h-4" /> },
-    { id: 'water', label: '引水', icon: <Droplets className="w-4 h-4" /> },
-    { id: 'torch', label: '追光', icon: <Flashlight className="w-4 h-4" /> },
-    { id: 'light', label: '布光', icon: <Sun className="w-4 h-4" /> },
+    { id: 'select', label: t.toolMove, icon: <MousePointer2 className="w-4 h-4" /> },
+    { id: 'water', label: t.toolWater, icon: <Droplets className="w-4 h-4" /> },
+    { id: 'torch', label: t.toolSpotlight, icon: <Flashlight className="w-4 h-4" /> },
+    { id: 'light', label: t.toolLight, icon: <Sun className="w-4 h-4" /> },
   ];
 
   return (
@@ -67,8 +71,8 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
       {/* Contextual micro-bar when a sprite is selected */}
       {selectedInstance && selectedInstanceDef && (
         <div className="glass-pill pointer-events-auto flex items-center gap-2.5 px-3.5 py-1.5 rounded-full text-xs text-white/90">
-          <span className="font-medium text-white/80 max-w-[84px] truncate">
-            {selectedInstance.customLabel || selectedInstanceDef.label}
+          <span className="font-medium text-white/80 max-w-[110px] truncate">
+            {selectedInstance.customLabel || getSpriteLabel(selectedInstanceDef, lang)}
           </span>
           <div className="w-px h-3.5 bg-white/15" />
           <input
@@ -81,7 +85,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
               onUpdateInstance(selectedInstance.id, { scale: Number(e.target.value) })
             }
             className="studio-slider w-20"
-            title="缩放"
+            title={t.scaleTip}
           />
           <span className="font-mono text-[10px] text-white/55 w-7">
             {selectedInstance.scale.toFixed(1)}x
@@ -90,21 +94,21 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
             onClick={() =>
               onUpdateInstance(selectedInstance.id, { flipX: !selectedInstance.flipX })
             }
-            title="镜像"
+            title={t.flipTip}
             className="p-1 rounded-full hover:bg-white/15 text-white/80 transition cursor-pointer"
           >
             <FlipHorizontal2 className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDuplicateInstance(selectedInstance.id)}
-            title="复制"
+            title={t.copyTip}
             className="p-1 rounded-full hover:bg-white/15 text-white/80 transition cursor-pointer"
           >
             <Copy className="w-3.5 h-3.5" />
           </button>
           <button
             onClick={() => onDeleteInstance(selectedInstance.id)}
-            title="删除"
+            title={t.deleteTip}
             className="p-1 rounded-full hover:bg-rose-500/30 text-rose-300 transition cursor-pointer"
           >
             <Trash2 className="w-3.5 h-3.5" />
@@ -139,7 +143,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
           {waterStrokeCount > 0 && (
             <button
               onClick={onClearWater}
-              title="清除河道"
+              title={t.clearWater}
               className="w-9 h-10 rounded-xl flex items-center justify-center text-sky-300 hover:bg-sky-500/20 transition cursor-pointer"
             >
               <Trash2 className="w-3.5 h-3.5" />
@@ -159,7 +163,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
               <button
                 key={def.kind}
                 onClick={() => onSelectPlaceKind(def.kind)}
-                title={`点击放置：${def.label}`}
+                title={`${t.placePrefix}${getSpriteLabel(def, lang)}`}
                 className={`group relative w-12 h-11 rounded-xl flex items-center justify-center p-1 transition-all duration-200 cursor-pointer shrink-0 ${
                   isSelected
                     ? 'bg-amber-400/22 ring-1.5 ring-amber-400/90 -translate-y-1'
@@ -168,12 +172,12 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
               >
                 <img
                   src={imgUrl}
-                  alt={def.label}
+                  alt={getSpriteLabel(def, lang)}
                   className="max-w-full max-h-full object-contain drop-shadow-[0_4px_8px_rgba(0,0,0,0.45)] transition-transform duration-200 group-hover:scale-120"
                   style={{ imageRendering: stylePack.pixelated ? 'pixelated' : 'auto' }}
                 />
                 <span className="pointer-events-none absolute -top-8 left-1/2 -translate-x-1/2 px-2 py-0.5 rounded-md bg-zinc-950/92 text-[10px] text-white whitespace-nowrap opacity-0 group-hover:opacity-100 transition border border-white/10">
-                  {def.label}
+                  {getSpriteLabel(def, lang)}
                 </span>
               </button>
             );
@@ -186,7 +190,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
         <div className="flex items-center gap-1 shrink-0">
           <button
             onClick={onOpenAddSprite}
-            title="导入透明 PNG / AI 生成物件"
+            title={t.addSpriteTip}
             className="w-10 h-10 rounded-xl flex items-center justify-center text-amber-300 bg-amber-400/12 hover:bg-amber-400/22 border border-amber-400/25 transition cursor-pointer"
           >
             <Plus className="w-4 h-4" />
@@ -194,7 +198,7 @@ export const FloatingDock: React.FC<FloatingDockProps> = ({
           {canUndo && (
             <button
               onClick={onUndo}
-              title="撤销 (⌘Z)"
+              title={t.undoTip}
               className="w-9 h-10 rounded-xl flex items-center justify-center text-white/70 hover:text-white hover:bg-white/10 transition cursor-pointer"
             >
               <Undo2 className="w-4 h-4" />

@@ -23,6 +23,7 @@ import type {
   TimePreset,
 } from '../types/world';
 import type { WorldProject } from '../engine/projectStore';
+import { COPY, getProjectName, getProjectSubtitle, type Lang } from '../i18n';
 
 interface ProjectDrawerProps {
   open: boolean;
@@ -32,6 +33,7 @@ interface ProjectDrawerProps {
   onDeleteProject: (id: string) => void;
   onOpenCreateProject: () => void;
   onClose: () => void;
+  lang: Lang;
 }
 
 export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
@@ -42,15 +44,17 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
   onDeleteProject,
   onOpenCreateProject,
   onClose,
+  lang,
 }) => {
   if (!open) return null;
+  const t = COPY[lang];
 
   return (
     <>
       <div className="fixed inset-0 z-30" onClick={onClose} />
       <div className="fixed top-16 left-4 z-40 w-[320px] glass-panel rounded-2xl p-3 space-y-2.5 text-white">
         <div className="flex items-center justify-between px-1">
-          <span className="text-xs font-semibold text-white/75">我的世界项目</span>
+          <span className="text-xs font-semibold text-white/75">{t.myWorlds}</span>
           <button
             onClick={() => {
               onClose();
@@ -59,7 +63,7 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
             className="flex items-center gap-1 px-2.5 py-1 rounded-full bg-white text-zinc-950 text-[11px] font-semibold hover:bg-amber-200 transition cursor-pointer"
           >
             <Plus className="w-3 h-3" />
-            新建项目
+            {t.newProject}
           </button>
         </div>
 
@@ -93,19 +97,19 @@ export const ProjectDrawer: React.FC<ProjectDrawerProps> = ({
                       className="w-2 h-2 rounded-full shrink-0"
                       style={{ backgroundColor: proj.stylePack.accent }}
                     />
-                    <span className="text-xs font-semibold text-white truncate">{proj.name}</span>
+                      <span className="text-xs font-semibold text-white truncate">{getProjectName(proj, lang)}</span>
+                    </div>
+                    <div className="text-[10px] text-white/45 truncate mt-0.5">
+                      {getProjectSubtitle(proj, lang)} · {t.objectsCount(proj.instances.length)}
+                    </div>
                   </div>
-                  <div className="text-[10px] text-white/45 truncate mt-0.5">
-                    {proj.subtitle} · {proj.instances.length} 物件
-                  </div>
-                </div>
-                {!proj.builtin && (
-                  <button
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      onDeleteProject(proj.id);
-                    }}
-                    title="删除项目"
+                  {!proj.builtin && (
+                    <button
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        onDeleteProject(proj.id);
+                      }}
+                      title={t.deleteProject}
                     className="p-1.5 rounded-lg text-white/35 hover:text-rose-400 hover:bg-rose-500/15 opacity-0 group-hover:opacity-100 transition cursor-pointer"
                   >
                     <Trash2 className="w-3.5 h-3.5" />
@@ -134,6 +138,7 @@ interface LightingPopoverProps {
   onDeleteLight: (id: string) => void;
   onToggleWind: () => void;
   onChangeWindStrength: (v: number) => void;
+  lang: Lang;
 }
 
 export const LightingPopover: React.FC<LightingPopoverProps> = ({
@@ -150,14 +155,16 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
   onDeleteLight,
   onToggleWind,
   onChangeWindStrength,
+  lang,
 }) => {
   if (!open) return null;
+  const t = COPY[lang];
 
   const times: Array<{ id: TimePreset; label: string; icon: React.ReactNode }> = [
-    { id: 'golden', label: '午后', icon: <Sunrise className="w-3.5 h-3.5" /> },
-    { id: 'noon', label: '正午', icon: <Sun className="w-3.5 h-3.5" /> },
-    { id: 'sunset', label: '黄昏', icon: <Sunset className="w-3.5 h-3.5" /> },
-    { id: 'night', label: '夜灯', icon: <Moon className="w-3.5 h-3.5" /> },
+    { id: 'golden', label: t.timeGolden, icon: <Sunrise className="w-3.5 h-3.5" /> },
+    { id: 'noon', label: t.timeNoon, icon: <Sun className="w-3.5 h-3.5" /> },
+    { id: 'sunset', label: t.timeSunset, icon: <Sunset className="w-3.5 h-3.5" /> },
+    { id: 'night', label: t.timeNight, icon: <Moon className="w-3.5 h-3.5" /> },
   ];
 
   const activeLight =
@@ -187,7 +194,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
       <div className="space-y-2.5 pt-1">
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] text-white/70">
-            <span>法线重打光</span>
+            <span>{t.normalRelight}</span>
             <span className="font-mono text-white/45">{Math.round(lighting.relightStrength * 100)}%</span>
           </div>
           <input
@@ -205,7 +212,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
 
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] text-white/70">
-            <span>太阳角度</span>
+            <span>{t.sunAngle}</span>
             <span className="font-mono text-white/45">{Math.round(lighting.sunAngle)}°</span>
           </div>
           <input
@@ -221,7 +228,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
 
         <div className="space-y-1">
           <div className="flex justify-between text-[11px] text-white/70">
-            <span>深度视差</span>
+            <span>{t.depthParallax}</span>
             <span className="font-mono text-white/45">{Math.round(lighting.depthParallax * 100)}%</span>
           </div>
           <input
@@ -241,21 +248,21 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
       {/* Point Lights */}
       <div className="pt-2.5 border-t border-white/10 space-y-2.5">
         <div className="flex items-center justify-between">
-          <span className="text-[11px] font-medium text-white/70">动态光源</span>
+          <span className="text-[11px] font-medium text-white/70">{t.dynamicLights}</span>
           <button
             onClick={onAddLight}
             disabled={lighting.lights.length >= 6}
             className="flex items-center gap-0.5 px-2 py-0.5 rounded-full bg-amber-400/20 hover:bg-amber-400/30 text-amber-200 text-[10px] font-semibold disabled:opacity-30 cursor-pointer"
           >
             <Plus className="w-3 h-3" />
-            加光
+            {t.addLight}
           </button>
         </div>
 
         <div className="flex flex-wrap gap-1">
           {lighting.lights.length === 0 && (
             <div className="w-full text-[11px] text-amber-200/80 bg-amber-400/10 border border-amber-300/15 rounded-lg px-2.5 py-1.5 leading-snug">
-              灯具已绑定实时跟随光 · 拖动灯具即带光移动
+              {t.lightBoundHint}
             </div>
           )}
           {lighting.lights.map((l) => (
@@ -312,7 +319,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
                 onUpdateLight(activeLight.id, { intensity: Number(e.target.value) })
               }
               className="studio-slider w-full"
-              title="光源亮度"
+              title={t.lightBrightness}
             />
           </div>
         )}
@@ -323,7 +330,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
         <div className="flex items-center justify-between">
           <span className="flex items-center gap-1.5 text-[11px] text-white/70">
             <Wind className="w-3.5 h-3.5 text-emerald-400" />
-            微风物理
+            {t.windPhysics}
           </span>
           <button
             onClick={onToggleWind}
@@ -331,7 +338,7 @@ export const LightingPopover: React.FC<LightingPopoverProps> = ({
               windEnabled ? 'bg-emerald-500/25 text-emerald-300' : 'bg-white/10 text-white/50'
             }`}
           >
-            {windEnabled ? '开' : '关'}
+            {windEnabled ? t.on : t.off}
           </button>
         </div>
         {windEnabled && (
@@ -360,6 +367,7 @@ interface LayersPopoverProps {
   onSelectBackdrop: (b: CanvasBackdrop) => void;
   onResetScene: () => void;
   onClearScene: () => void;
+  lang: Lang;
 }
 
 export const LayersPopover: React.FC<LayersPopoverProps> = ({
@@ -372,16 +380,18 @@ export const LayersPopover: React.FC<LayersPopoverProps> = ({
   onSelectBackdrop,
   onResetScene,
   onClearScene,
+  lang,
 }) => {
   if (!open) return null;
+  const t = COPY[lang];
 
   const rows: Array<{ key: keyof LayerVisibility; name: string; dot: string }> = [
-    { key: 'atmosphere', name: '光束与粒子', dot: '#FB7185' },
-    { key: 'foliage', name: '植被', dot: '#34D399' },
-    { key: 'architecture', name: '建筑', dot: '#FBBF24' },
-    { key: 'props', name: '道具', dot: '#A78BFA' },
-    { key: 'water', name: '溪流', dot: '#38BDF8' },
-    { key: 'terrain', name: '地形', dot: '#F59E0B' },
+    { key: 'atmosphere', name: t.layerAtmo, dot: '#FB7185' },
+    { key: 'foliage', name: t.layerFoliage, dot: '#34D399' },
+    { key: 'architecture', name: t.layerArch, dot: '#FBBF24' },
+    { key: 'props', name: t.layerProps, dot: '#A78BFA' },
+    { key: 'water', name: t.layerWater, dot: '#38BDF8' },
+    { key: 'terrain', name: t.layerTerrain, dot: '#F59E0B' },
   ];
 
   return (
@@ -411,10 +421,10 @@ export const LayersPopover: React.FC<LayersPopoverProps> = ({
       <div className="pt-2 border-t border-white/10 grid grid-cols-4 gap-1">
         {(
           [
-            ['showBBox', '框', <Box className="w-3.5 h-3.5" />],
-            ['showPivots', '锚', <Crosshair className="w-3.5 h-3.5" />],
-            ['showGrid', '网', <Grid3x3 className="w-3.5 h-3.5" />],
-            ['showLightGizmos', '光', <Sun className="w-3.5 h-3.5" />],
+            ['showBBox', t.ovBBox, <Box className="w-3.5 h-3.5" />],
+            ['showPivots', t.ovPivots, <Crosshair className="w-3.5 h-3.5" />],
+            ['showGrid', t.ovGrid, <Grid3x3 className="w-3.5 h-3.5" />],
+            ['showLightGizmos', t.ovLights, <Sun className="w-3.5 h-3.5" />],
           ] as const
         ).map(([key, label, icon]) => (
           <button
@@ -434,13 +444,13 @@ export const LayersPopover: React.FC<LayersPopoverProps> = ({
 
       {/* Backdrop Swatches */}
       <div className="pt-2 border-t border-white/10 flex items-center justify-between px-1">
-        <span className="text-[11px] text-white/55">背景</span>
+        <span className="text-[11px] text-white/55">{t.backdrop}</span>
         <div className="flex items-center gap-1.5">
           {(
             [
-              ['paper', '氛围', 'linear-gradient(135deg,#382e28,#1a1715)'],
-              ['checker', '棋盘', 'repeating-conic-gradient(#343846 0% 25%, #1d2029 0% 50%) 50% / 8px 8px'],
-              ['green', '绿幕', '#18B058'],
+              ['paper', t.bgAmbient, 'linear-gradient(135deg,#382e28,#1a1715)'],
+              ['checker', t.bgChecker, 'repeating-conic-gradient(#343846 0% 25%, #1d2029 0% 50%) 50% / 8px 8px'],
+              ['green', t.bgGreen, '#18B058'],
             ] as const
           ).map(([id, title, bg]) => (
             <button
@@ -463,14 +473,14 @@ export const LayersPopover: React.FC<LayersPopoverProps> = ({
           className="flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] bg-white/[0.07] hover:bg-white/14 text-white/85 cursor-pointer"
         >
           <RotateCcw className="w-3 h-3" />
-          恢复预设
+          {t.resetPreset}
         </button>
         <button
           onClick={onClearScene}
           className="flex items-center justify-center gap-1 py-1.5 rounded-xl text-[11px] bg-white/[0.07] hover:bg-rose-500/25 text-white/85 hover:text-rose-200 cursor-pointer"
         >
           <Trash2 className="w-3 h-3" />
-          清空画布
+          {t.clearCanvas}
         </button>
       </div>
     </div>

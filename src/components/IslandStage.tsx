@@ -14,6 +14,7 @@ import type {
   WaterStroke,
 } from '../types/world';
 import { TIME_PRESET_CONFIG } from '../engine/presets';
+import { COPY, type Lang } from '../i18n';
 import { TerrainRelightRenderer } from '../engine/webglRelight';
 
 const STAGE_W = 1344;
@@ -77,6 +78,7 @@ interface IslandStageProps {
   onAddWaterStroke: (stroke: WaterStroke) => void;
   onUpdateWaterStroke: (id: string, points: Array<{ x: number; y: number }>) => void;
   stageExportRef?: React.MutableRefObject<(() => string | null) | null>;
+  lang: Lang;
 }
 
 function springOut(t: number): number {
@@ -116,7 +118,9 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   onAddWaterStroke,
   onUpdateWaterStroke,
   stageExportRef,
+  lang,
 }) => {
+  const t = COPY[lang];
   const wrapperRef = useRef<HTMLDivElement>(null);
   const webglCanvasRef = useRef<HTMLCanvasElement>(null);
   const waterCanvasRef = useRef<HTMLCanvasElement>(null);
@@ -1367,12 +1371,12 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       {(isExploded || isMesh3d || activeTool === 'water' || activeTool === 'torch') && (
         <div className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 glass-pill px-3.5 py-1 rounded-full text-[11px] font-medium text-white/85 pointer-events-none">
           {isMesh3d
-            ? '按住拖拽自由 3D 旋转 · 滚轮缩放 · 54,000 面实时深度网格'
+            ? t.hintMesh3d
             : isExploded
-            ? '按住拖拽旋转 3D 分层视角'
+            ? t.hintExploded
             : activeTool === 'torch'
-            ? '移动鼠标扫描追光 · 点击切换光色'
-            : '按住拖拽引水成溪 · 沿岸自动开花'}
+            ? t.hintTorch
+            : t.hintWater}
         </div>
       )}
 
@@ -1386,7 +1390,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
                 !meshPointCloud ? 'bg-white text-zinc-950 font-semibold' : 'text-white/70'
               }`}
             >
-              曲面 Mesh
+              {t.meshSurface}
             </button>
             <button
               onClick={() => setMeshPointCloud(true)}
@@ -1394,11 +1398,11 @@ export const IslandStage: React.FC<IslandStageProps> = ({
                 meshPointCloud ? 'bg-white text-zinc-950 font-semibold' : 'text-white/70'
               }`}
             >
-              点云 Points
+              {t.meshPoints}
             </button>
           </div>
           <div className="flex items-center gap-2">
-            <span className="text-[11px] text-white/65">立体深度</span>
+            <span className="text-[11px] text-white/65">{t.meshDepth}</span>
             <input
               type="range"
               min={0.12}
@@ -1415,13 +1419,13 @@ export const IslandStage: React.FC<IslandStageProps> = ({
               meshAutoSpin ? 'bg-amber-400/25 text-amber-200' : 'bg-white/10 text-white/65'
             }`}
           >
-            {meshAutoSpin ? '缓转中' : '自动缓转'}
+            {meshAutoSpin ? t.autoSpinOn : t.autoSpinOff}
           </button>
           <button
             onClick={() => setMeshOrbit({ yaw: 0.24, pitch: 0.14, zoom: 1.04 })}
             className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] text-white/85 cursor-pointer"
           >
-            复位
+            {t.resetBtn}
           </button>
         </div>
       )}
@@ -1429,7 +1433,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       {/* Exploded Layer Spacing Control */}
       {isExploded && (
         <div className="absolute bottom-[96px] left-1/2 -translate-x-1/2 z-30 glass-pill flex items-center gap-3 px-4 py-2 rounded-full text-xs text-white/90">
-          <span className="text-[11px] text-white/70">层距</span>
+          <span className="text-[11px] text-white/70">{t.layerGap}</span>
           <input
             type="range"
             min={24}
@@ -1442,7 +1446,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
             onClick={() => setExplodeTilt({ rx: 52, rz: -18 })}
             className="px-2 py-0.5 rounded-full bg-white/10 hover:bg-white/20 text-[11px] text-white/90 transition cursor-pointer"
           >
-            复位
+            {t.resetBtn}
           </button>
         </div>
       )}

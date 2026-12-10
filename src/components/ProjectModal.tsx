@@ -27,6 +27,7 @@ import {
   generateGameSpriteWithNB3,
   trimTransparentPng,
 } from '../services/nanoBanana';
+import { COPY, type Lang } from '../i18n';
 
 export type ProjectModalTab = 'create' | 'import' | 'ai' | 'api';
 
@@ -40,6 +41,7 @@ interface ProjectModalProps {
   onCreateProject: (project: WorldProject) => void;
   onAddSpriteToCurrent: (def: SpriteDefinition) => void;
   onReplaceMapsOnCurrent: (patch: { terrainUrl?: string; normalUrl?: string; depthUrl?: string }) => void;
+  lang: Lang;
 }
 
 function fileToDataUrl(file: File): Promise<string> {
@@ -60,8 +62,6 @@ function blobToDataUrl(blob: Blob): Promise<string> {
   });
 }
 
-const AGENT_PROMPT = `请阅读项目根目录的 SKILL.md，用 Nano Banana 3 生成一套全新风格世界资产并运行 npm run add-pack 注册到 public/assets/packs.json。`;
-
 export const ProjectModal: React.FC<ProjectModalProps> = ({
   open,
   initialTab,
@@ -72,7 +72,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   onCreateProject,
   onAddSpriteToCurrent,
   onReplaceMapsOnCurrent,
+  lang,
 }) => {
+  const t = COPY[lang];
   const [tab, setTab] = useState<ProjectModalTab>(initialTab);
   const [busy, setBusy] = useState(false);
   const [statusMsg, setStatusMsg] = useState('');
@@ -80,7 +82,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   const [copied, setCopied] = useState(false);
 
   // Create New Project form state
-  const [newProjName, setNewProjName] = useState('我的新世界');
+  const [newProjName, setNewProjName] = useState<string>(t.defaultNewName);
   const [newTerrainUrl, setNewTerrainUrl] = useState<string>('');
   const [newNormalUrl, setNewNormalUrl] = useState<string>('');
   const [newDepthUrl, setNewDepthUrl] = useState<string>('');
@@ -111,7 +113,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   // Create a brand-new standalone project from user's uploaded files
   const handleCreateCustomProject = () => {
     if (!newTerrainUrl) {
-      setErrorMsg('请先上传 1 张地形底图（16:9 最佳）。');
+      setErrorMsg(t.errNeedTerrain);
       return;
     }
     const id = `user_${Date.now()}`;
@@ -322,22 +324,22 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
     setBusy(true);
     try {
       if (aiMode === 'sprite') {
-        setStatusMsg('Nano Banana 3 正在生成透明 RGBA 物件...');
+        setStatusMsg(t.aiGenerating);
         const res = await generateGameSpriteWithNB3(apiSettings, aiPrompt, currentStyleId);
         onAddSpriteToCurrent({
           kind: `ai_${Date.now()}`,
-          label: aiLabel.trim() || 'AI 物件',
-          labelEn: aiPrompt.slice(0, 20),
+          label: aiLabel.trim() || 'AI Sprite',
+          labelEn: aiLabel.trim() || aiPrompt.slice(0, 20),
           category: aiCategory,
           defaultWidthRatio: aiCategory === 'architecture' ? 0.14 : 0.11,
           footPivot: { x: 0.5, y: 0.9 },
           windWeight: aiCategory === 'foliage' ? 0.9 : 0,
           customUrl: res.imageUrl,
         });
-        setStatusMsg('已生成并加入底部素材栏！');
+        setStatusMsg(t.aiAdded);
         setTimeout(() => onClose(), 700);
       } else {
-        if (!aiSceneImg) throw new Error('请先上传一张场景图片。');
+        if (!aiSceneImg) throw new Error(t.aiNeedScene);
         const res = await decomposeIsometricSceneWithNB3(apiSettings, aiSceneImg, setStatusMsg);
         const id = `ai_world_${Date.now()}`;
         const archDef: SpriteDefinition = {
@@ -404,10 +406,10 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
   };
 
   const tabs: Array<{ id: ProjectModalTab; label: string; icon: React.ReactNode }> = [
-    { id: 'create', label: '新建项目', icon: <FolderPlus className="w-3.5 h-3.5" /> },
-    { id: 'import', label: '导入素材', icon: <ImagePlus className="w-3.5 h-3.5" /> },
-    { id: 'ai', label: 'Nano Banana 3', icon: <Sparkles className="w-3.5 h-3.5" /> },
-    { id: 'api', label: 'API', icon: <KeyRound className="w-3.5 h-3.5" /> },
+    { id: 'create', label: t.tabCreate, icon: <FolderPlus className="w-3.5 h-3.5" /> },
+    { id: 'import', label: t.tabImport, icon: <ImagePlus className="w-3.5 h-3.5" /> },
+    { id: 'ai', label: t.tabAI, icon: <Sparkles className="w-3.5 h-3.5" /> },
+    { id: 'api', label: t.tabAPI, icon: <KeyRound className="w-3.5 h-3.5" /> },
   ];
 
   return (
@@ -448,7 +450,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   type="text"
                   value={newProjName}
                   onChange={(e) => setNewProjName(e.target.value)}
-                  placeholder="项目名称"
+                  placeholder={t.projectNamePlaceholder}
                   className="col-span-2 px-3 py-2 rounded-xl bg-white/[0.07] border border-white/12 text-xs text-white placeholder:text-white/35 focus:outline-none focus:border-white/35"
                 />
                 <select
@@ -456,9 +458,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   onChange={(e) => setNewParticles(e.target.value as any)}
                   className="px-2.5 py-2 rounded-xl bg-zinc-900 border border-white/12 text-xs text-white"
                 >
-                  <option value="fireflies">粒子：萤火</option>
-                  <option value="leaves">粒子：落叶</option>
-                  <option value="sakura">粒子：樱花</option>
+                  <option value="fireflies">{t.particlesFireflies}</option>
+                  <option value="leaves">{t.particlesLeaves}</option>
+                  <option value="sakura">{t.particlesSakura}</option>
                 </select>
               </div>
 
@@ -479,7 +481,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   ) : (
                     <>
                       <Upload className="w-4 h-4 text-amber-300 mb-1" />
-                      <span className="text-[11px] text-white/75">地形底图 *</span>
+                      <span className="text-[11px] text-white/75">{t.terrainRequired}</span>
                     </>
                   )}
                 </label>
@@ -497,7 +499,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   {newNormalUrl ? (
                     <img src={newNormalUrl} alt="normal" className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-[11px] text-white/45">法线图 (可选)</span>
+                    <span className="text-[11px] text-white/45">{t.normalOptional}</span>
                   )}
                 </label>
 
@@ -514,7 +516,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   {newDepthUrl ? (
                     <img src={newDepthUrl} alt="depth" className="w-full h-full object-cover" />
                   ) : (
-                    <span className="text-[11px] text-white/45">深度图 (可选)</span>
+                    <span className="text-[11px] text-white/45">{t.depthOptional}</span>
                   )}
                 </label>
               </div>
@@ -530,7 +532,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     className="hidden"
                   />
                   <ImagePlus className="w-4 h-4 text-emerald-300" />
-                  添加透明 RGBA 物件 PNG（已选 {newSprites.length} 个）
+                  {t.addRgbaSprites(newSprites.length)}
                 </label>
                 {newSprites.length > 0 && (
                   <div className="flex gap-1.5 overflow-x-auto no-scrollbar py-1">
@@ -554,21 +556,21 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     onChange={(e) => setNewPixelated(e.target.checked)}
                     className="rounded"
                   />
-                  像素风锐利渲染
+                  {t.pixelCrisp}
                 </label>
 
                 <div className="flex items-center gap-2">
                   <label className="flex items-center gap-1.5 px-3 py-2 rounded-xl bg-white/10 hover:bg-white/16 text-xs text-white/85 cursor-pointer">
                     <input type="file" accept=".zip" onChange={handleImportZipAsProject} className="hidden" />
                     <PackageOpen className="w-3.5 h-3.5" />
-                    从 .zip 导入
+                    {t.importZip}
                   </label>
                   <button
                     onClick={handleCreateCustomProject}
                     disabled={busy}
                     className="px-4 py-2 rounded-xl bg-white text-zinc-950 hover:bg-amber-200 text-xs font-semibold transition cursor-pointer"
                   >
-                    创建并进入
+                    {t.createAndEnter}
                   </button>
                 </div>
               </div>
@@ -580,16 +582,16 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               <label className="flex flex-col items-center justify-center py-6 rounded-2xl border border-dashed border-white/20 hover:border-white/45 bg-white/[0.04] cursor-pointer gap-1.5">
                 <input type="file" accept="image/png" multiple onChange={handleAddPngsToCurrent} className="hidden" />
                 <ImagePlus className="w-5 h-5 text-amber-300" />
-                <span className="text-xs font-medium text-white/85">批量添加透明 PNG 到当前项目</span>
-                <span className="text-[11px] text-white/45">自动裁切透明边距 · 也可直接拖进主画布</span>
+                <span className="text-xs font-medium text-white/85">{t.batchAddPng}</span>
+                <span className="text-[11px] text-white/45">{t.batchAddSub}</span>
               </label>
 
               <div className="grid grid-cols-3 gap-2">
                 {(
                   [
-                    ['terrainUrl', '替换地形底图'],
-                    ['normalUrl', '替换法线图'],
-                    ['depthUrl', '替换深度图'],
+                    ['terrainUrl', t.replaceTerrain],
+                    ['normalUrl', t.replaceNormal],
+                    ['depthUrl', t.replaceDepth],
                   ] as const
                 ).map(([slot, label]) => (
                   <label
@@ -603,7 +605,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                         const f = e.target.files?.[0];
                         if (!f) return;
                         onReplaceMapsOnCurrent({ [slot]: await fileToDataUrl(f) });
-                        setStatusMsg(`已${label}`);
+                        setStatusMsg(`${t.replacedPrefix}${label}`);
                       }}
                       className="hidden"
                     />
@@ -614,18 +616,19 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
 
               <div className="p-3 rounded-xl bg-indigo-500/12 border border-indigo-400/25 flex items-center justify-between gap-3">
                 <div className="text-[11px] text-indigo-100/85 leading-relaxed">
-                  让你的 AI Agent 读 <code className="px-1 bg-white/10 rounded">SKILL.md</code>，跑 <code className="px-1 bg-white/10 rounded">npm run add-pack</code> 即可自动注册新世界。
+                  {t.agentHintPrefix} <code className="px-1 bg-white/10 rounded">SKILL.md</code> {t.agentHintMid}{' '}
+                  <code className="px-1 bg-white/10 rounded">npm run add-pack</code> {t.agentHintSuffix}
                 </div>
                 <button
                   onClick={() => {
-                    navigator.clipboard.writeText(AGENT_PROMPT);
+                    navigator.clipboard.writeText(t.agentPrompt);
                     setCopied(true);
                     setTimeout(() => setCopied(false), 1600);
                   }}
                   className="shrink-0 flex items-center gap-1 px-2.5 py-1.5 rounded-lg bg-indigo-500 text-white text-[11px] font-medium cursor-pointer"
                 >
                   {copied ? <Check className="w-3 h-3" /> : <Copy className="w-3 h-3" />}
-                  {copied ? '已复制' : '复制指令'}
+                  {copied ? t.copied : t.copyPrompt}
                 </button>
               </div>
             </div>
@@ -640,7 +643,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     aiMode === 'sprite' ? 'bg-white text-zinc-950 font-semibold' : 'text-white/65'
                   }`}
                 >
-                  生成单个透明物件
+                  {t.aiModeSprite}
                 </button>
                 <button
                   onClick={() => setAiMode('decompose')}
@@ -648,7 +651,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                     aiMode === 'decompose' ? 'bg-white text-zinc-950 font-semibold' : 'text-white/65'
                   }`}
                 >
-                  上传整图拆 5 层建新项目
+                  {t.aiModeDecompose}
                 </button>
               </div>
 
@@ -659,7 +662,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       type="text"
                       value={aiLabel}
                       onChange={(e) => setAiLabel(e.target.value)}
-                      placeholder="物件名称"
+                      placeholder={t.spriteNamePlaceholder}
                       className="px-3 py-2 rounded-xl bg-white/[0.07] border border-white/12 text-xs text-white"
                     />
                     <select
@@ -667,9 +670,9 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       onChange={(e) => setAiCategory(e.target.value as LayerCategory)}
                       className="px-2.5 py-2 rounded-xl bg-zinc-900 border border-white/12 text-xs text-white"
                     >
-                      <option value="architecture">建筑</option>
-                      <option value="foliage">植被（微风）</option>
-                      <option value="props">道具</option>
+                      <option value="architecture">{t.catArch}</option>
+                      <option value="foliage">{t.catFoliage}</option>
+                      <option value="props">{t.catProps}</option>
                     </select>
                   </div>
                   <textarea
@@ -695,7 +698,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                   ) : (
                     <div className="text-center space-y-1">
                       <Layers className="w-5 h-5 text-indigo-300 mx-auto" />
-                      <div className="text-xs text-white/80">上传场景图自动拆层 + 生成 PBR</div>
+                      <div className="text-xs text-white/80">{t.uploadSceneHint}</div>
                     </div>
                   )}
                 </label>
@@ -707,7 +710,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                 className="w-full py-2.5 rounded-xl bg-white text-zinc-950 hover:bg-amber-200 disabled:opacity-50 text-xs font-semibold flex items-center justify-center gap-2 cursor-pointer"
               >
                 {busy ? <Loader2 className="w-4 h-4 animate-spin" /> : <Sparkles className="w-4 h-4" />}
-                {aiMode === 'sprite' ? '生成透明 RGBA 物件' : '拆层并创建项目'}
+                {aiMode === 'sprite' ? t.aiRunSprite : t.aiRunDecompose}
               </button>
             </div>
           )}
@@ -730,7 +733,7 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
                       : 'bg-white/[0.05] text-white/75 border-white/10'
                   }`}
                 >
-                  <div className="text-xs font-semibold">OpenRouter / 中转</div>
+                  <div className="text-xs font-semibold">{t.relayLabel}</div>
                   <div className="text-[10px] opacity-65 font-mono">google/gemini-nano-banana-3</div>
                 </button>
                 <button
@@ -770,11 +773,11 @@ export const ProjectModal: React.FC<ProjectModalProps> = ({
               <button
                 onClick={() => {
                   onSaveApiSettings(draftApi);
-                  setStatusMsg('已保存');
+                  setStatusMsg(t.savedMsg);
                 }}
                 className="w-full py-2 rounded-xl bg-white text-zinc-950 text-xs font-semibold cursor-pointer"
               >
-                保存
+                {t.saveBtn}
               </button>
             </div>
           )}

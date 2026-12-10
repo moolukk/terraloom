@@ -40,12 +40,40 @@ import { IslandStage } from './components/IslandStage';
 import { FloatingDock } from './components/FloatingDock';
 import { LayersPopover, LightingPopover, ProjectDrawer } from './components/FloatingPanels';
 import { ProjectModal, type ProjectModalTab } from './components/ProjectModal';
+import {
+  COPY,
+  detectInitialLang,
+  getProjectName,
+  getSpriteLabel,
+  persistLang,
+  type Lang,
+} from './i18n';
 
 const API_STORAGE_KEY = 'terraloom_nb3_api_v1';
 
+function detectInitialProjectId(): string {
+  if (typeof window !== 'undefined') {
+    const w = new URLSearchParams(window.location.search).get('world');
+    if (w && ['loft', 'autumn', 'ghibli', 'pixel', 'cyber'].includes(w)) {
+      return `proj_${w}`;
+    }
+  }
+  return 'proj_loft';
+}
+
 export default function App() {
+  const [lang, setLang] = useState<Lang>(() => detectInitialLang());
+  const t = COPY[lang];
+  const toggleLang = () => {
+    setLang((prev) => {
+      const next: Lang = prev === 'en' ? 'zh' : 'en';
+      persistLang(next);
+      return next;
+    });
+  };
+
   const [projects, setProjects] = useState<WorldProject[]>(() => createBuiltinProjects());
-  const [activeProjectId, setActiveProjectId] = useState<string>('proj_autumn');
+  const [activeProjectId, setActiveProjectId] = useState<string>(() => detectInitialProjectId());
   const [history, setHistory] = useState<PlacedInstance[][]>([]);
 
   const [activeTool, setActiveTool] = useState<ToolMode>('select');
@@ -155,7 +183,7 @@ export default function App() {
       if (files.some((f) => f.name.toLowerCase().endsWith('.zip'))) {
         setModalTab('create');
         setModalOpen(true);
-        showToast('请在「新建项目 → 从 .zip 导入」中打开');
+        showToast(t.toastZipHint);
       }
       return;
     }
@@ -188,7 +216,7 @@ export default function App() {
     }));
     setActivePlaceKind(newDefs[newDefs.length - 1].kind);
     setActiveTool('place');
-    showToast(`已导入 ${newDefs.length} 个透明物件，点击画布即可放置`);
+    showToast(t.toastImportedSprites(newDefs.length));
   };
 
   // Keyboard shortcuts
@@ -316,7 +344,7 @@ export default function App() {
     const id = `light_${Date.now()}`;
     const newLight: PointLight = {
       id,
-      name: `光 #${currentProject.lighting.lights.length + 1}`,
+      name: `${t.lightPrefix}${currentProject.lighting.lights.length + 1}`,
       x: 0.35 + Math.random() * 0.3,
       y: 0.38 + Math.random() * 0.28,
       z: 0.16,
@@ -366,9 +394,9 @@ export default function App() {
         lighting: currentProject.lighting,
         compositeDataUrl: composite,
       });
-      showToast('已导出游戏资产包 (.zip)');
+      showToast(t.toastExported);
     } catch (err) {
-      showToast(`导出失败：${err instanceof Error ? err.message : String(err)}`);
+      showToast(t.toastExportFailed(err instanceof Error ? err.message : String(err)));
     } finally {
       setExporting(false);
     }
@@ -387,11 +415,11 @@ export default function App() {
   );
 
   const viewModes: Array<{ id: ViewMode; label: string }> = [
-    { id: 'color', label: '场景' },
-    { id: 'mesh3d', label: '3D网格' },
-    { id: 'exploded', label: '3D分层' },
-    { id: 'depth', label: '深度' },
-    { id: 'normals', label: '法线' },
+    { id: 'color', label: t.viewScene },
+    { id: 'mesh3d', label: t.viewMesh3d },
+    { id: 'exploded', label: t.viewExploded },
+    { id: 'depth', label: t.viewDepth },
+    { id: 'normals', label: t.viewNormals },
   ];
 
   return (
@@ -409,7 +437,7 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-indigo-500/20 backdrop-blur-xs border-4 border-dashed border-indigo-400 flex items-center justify-center pointer-events-none">
           <div className="glass-panel px-6 py-4 rounded-2xl text-sm font-semibold text-white flex items-center gap-2.5">
             <FolderUp className="w-5 h-5 text-amber-300" />
-            松开即可导入透明 PNG 物件
+            {t.dropPngHint}
           </div>
         </div>
       )}
@@ -450,9 +478,10 @@ export default function App() {
           }))
         }
         stageExportRef={stageExportRef}
+        lang={lang}
       />
 
-      {/* TOP-LEFT: Floating Project Switcher Pill */}
+      {/* TOP-LEFT: Floating Project Switcher Pill + New + EN/中 Toggle */}
       <div className="fixed top-4 left-4 z-30 flex items-center gap-2">
         <button
           onClick={() => {
@@ -466,7 +495,7 @@ export default function App() {
           </div>
           <div className="text-left leading-none">
             <div className="text-xs font-semibold text-white flex items-center gap-1.5">
-              <span>{currentProject.name}</span>
+              <span>{getProjectName(currentProject, lang)}</span>
               <ChevronDown className="w-3.5 h-3.5 text-white/55" />
             </div>
           </div>
@@ -479,10 +508,18 @@ export default function App() {
             setDrawerOpen(false);
             setActivePopover(null);
           }}
-          title="新建自定义世界项目"
+          title={t.tooltipNewProject}
           className="glass-pill w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition cursor-pointer"
         >
           <Plus className="w-4 h-4" />
+        </button>
+
+        <button
+          onClick={toggleLang}
+          title={lang === 'en' ? '切换中文' : 'Switch to English'}
+          className="glass-pill h-9 px-3 rounded-full flex items-center justify-center text-[11px] font-semibold tracking-wide text-white/80 hover:text-white hover:bg-white/15 transition cursor-pointer"
+        >
+          {lang === 'en' ? '中' : 'EN'}
         </button>
       </div>
 
@@ -521,7 +558,7 @@ export default function App() {
           }`}
         >
           <SlidersHorizontal className="w-3.5 h-3.5" />
-          光影
+          {t.btnLighting}
         </button>
 
         <button
@@ -536,7 +573,7 @@ export default function App() {
           }`}
         >
           <Layers className="w-3.5 h-3.5" />
-          图层
+          {t.btnLayers}
         </button>
 
         <div className="w-px h-4 bg-white/15 mx-0.5" />
@@ -547,21 +584,21 @@ export default function App() {
             setModalOpen(true);
             setActivePopover(null);
           }}
-          title="Nano Banana 3 AI 工坊"
+          title={t.tooltipAiStudio}
           className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-amber-200 hover:bg-amber-400/18 transition cursor-pointer"
         >
           <Sparkles className="w-3.5 h-3.5" />
-          AI
+          {t.btnAI}
         </button>
 
         <button
           onClick={handleExportZip}
           disabled={exporting}
-          title="导出 Godot / Unity / RGBA .zip 资产包"
+          title={t.tooltipExport}
           className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-zinc-950 hover:bg-amber-200 text-xs font-semibold transition cursor-pointer"
         >
           {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-          导出
+          {t.btnExport}
         </button>
       </div>
 
@@ -598,6 +635,7 @@ export default function App() {
         onUpdateInstance={handleUpdateInstance}
         onDuplicateInstance={handleDuplicateInstance}
         onDeleteInstance={handleDeleteInstance}
+        lang={lang}
       />
 
       {/* Collapsible Floating Drawers */}
@@ -609,14 +647,15 @@ export default function App() {
         onDeleteProject={(id) => {
           deleteUserProject(id);
           setProjects((prev) => prev.filter((p) => p.id !== id));
-          if (activeProjectId === id) setActiveProjectId('proj_autumn');
-          showToast('已删除项目');
+          if (activeProjectId === id) setActiveProjectId('proj_loft');
+          showToast(t.toastDeletedProject);
         }}
         onOpenCreateProject={() => {
           setModalTab('create');
           setModalOpen(true);
         }}
         onClose={() => setDrawerOpen(false)}
+        lang={lang}
       />
 
       <LightingPopover
@@ -636,6 +675,7 @@ export default function App() {
         onDeleteLight={handleDeleteLight}
         onToggleWind={() => setWindEnabled((w) => !w)}
         onChangeWindStrength={setWindStrength}
+        lang={lang}
       />
 
       <LayersPopover
@@ -650,15 +690,16 @@ export default function App() {
           const fresh = createBuiltinProjects().find((b) => b.id === currentProject.id);
           if (fresh) {
             updateCurrentProject(() => fresh);
-            showToast('已恢复预设');
+            showToast(t.toastReset);
           }
         }}
         onClearScene={() => {
           setHistory((h) => [...h.slice(-20), currentProject.instances]);
           updateCurrentProject((p) => ({ ...p, instances: [], waterStrokes: [] }));
           setSelectedInstanceId(null);
-          showToast('已清空画布');
+          showToast(t.toastCleared);
         }}
+        lang={lang}
       />
 
       {/* Create Project / Import / Nano Banana 3 Modal */}
@@ -681,13 +722,13 @@ export default function App() {
             setActivePlaceKind(proj.spriteDefs[0].kind);
             setActiveTool('place');
           }
-          showToast(`已创建项目「${proj.name}」`);
+          showToast(t.toastCreatedProject(proj.name));
         }}
         onAddSpriteToCurrent={(def) => {
           updateCurrentProject((p) => ({ ...p, spriteDefs: [...p.spriteDefs, def] }));
           setActivePlaceKind(def.kind);
           setActiveTool('place');
-          showToast(`已加入「${def.label}」`);
+          showToast(t.toastAddedSprite(getSpriteLabel(def, lang)));
         }}
         onReplaceMapsOnCurrent={(patch) => {
           updateCurrentProject((p) => ({
@@ -695,6 +736,7 @@ export default function App() {
             stylePack: { ...p.stylePack, ...patch },
           }));
         }}
+        lang={lang}
       />
 
       {/* Minimal Toast */}
