@@ -1,6 +1,5 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Box,
   ChevronDown,
   Download,
   FolderUp,
@@ -9,7 +8,9 @@ import {
   Plus,
   SlidersHorizontal,
   Sparkles,
-  Sun,
+  Volume2,
+  VolumeX,
+  Wrench,
 } from 'lucide-react';
 import type {
   ApiSettings,
@@ -35,6 +36,8 @@ import {
   saveUserProject,
   type WorldProject,
 } from './engine/projectStore';
+import { conjureFreshSpace, WORLD_PORTALS, type WorldPortal } from './engine/skyRealms';
+import { skySound } from './engine/soundscape';
 import { DEFAULT_API_SETTINGS, trimTransparentPng } from './services/nanoBanana';
 import { exportGameAssetPackZip } from './engine/exporter';
 import { IslandStage } from './components/IslandStage';
@@ -55,11 +58,11 @@ const API_STORAGE_KEY = 'terraloom_nb3_api_v1';
 function detectInitialProjectId(): string {
   if (typeof window !== 'undefined') {
     const w = new URLSearchParams(window.location.search).get('world');
-    if (w && ['loft', 'autumn', 'ghibli', 'pixel', 'cyber'].includes(w)) {
+    if (w && ['autumn', 'ghibli', 'pixel', 'cyber'].includes(w)) {
       return `proj_${w}`;
     }
   }
-  return 'proj_loft';
+  return 'proj_autumn';
 }
 
 export default function App() {
@@ -77,7 +80,8 @@ export default function App() {
   const [activeProjectId, setActiveProjectId] = useState<string>(() => detectInitialProjectId());
   const [history, setHistory] = useState<PlacedInstance[][]>([]);
 
-  const [activeTool, setActiveTool] = useState<ToolMode>('select');
+  // Opens IMMEDIATELY in walkable Sky-Game Explore mode!
+  const [activeTool, setActiveTool] = useState<ToolMode>('walk');
   const [activePlaceKind, setActivePlaceKind] = useState<AssetKind>('cottage');
   const [viewMode, setViewMode] = useState<ViewMode>('color');
   const [backdrop, setBackdrop] = useState<CanvasBackdrop>('paper');
@@ -86,6 +90,11 @@ export default function App() {
   const [selectedLightId, setSelectedLightId] = useState<string | null>(null);
   const [windEnabled, setWindEnabled] = useState<boolean>(true);
   const [windStrength, setWindStrength] = useState<number>(1.0);
+  const [soundMuted, setSoundMuted] = useState<boolean>(false);
+  const [studioOpen, setStudioOpen] = useState<boolean>(false);
+  const [callSignal, setCallSignal] = useState<number>(0);
+  const [skyBgOverride, setSkyBgOverride] = useState<string | null>(null);
+  const [portalFlash, setPortalFlash] = useState<boolean>(false);
 
   const [layers, setLayers] = useState<LayerVisibility>({
     terrain: true,
@@ -106,12 +115,10 @@ export default function App() {
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [activePopover, setActivePopover] = useState<'lighting' | 'layers' | null>(null);
   const [modalOpen, setModalOpen] = useState(false);
-  const [modalTab, setModalTab] = useState<ProjectModalTab>('create');
+  const [modalTab, setModalTab] = useState<ProjectModalTab>('ai');
   const [dragOverFile, setDragOverFile] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
-  const [ballCount, setBallCount] = useState<number>(0);
-  const [clearBallsSignal, setClearBallsSignal] = useState<number>(0);
 
   const [apiSettings, setApiSettings] = useState<ApiSettings>(() => {
     try {
@@ -125,7 +132,7 @@ export default function App() {
 
   const stageExportRef = useRef<(() => string | null) | null>(null);
 
-  // Load dynamic Agent-registered packs from public/assets/packs.json + user projects from IndexedDB
+  // Load dynamic Agent-registered packs + user projects from IndexedDB
   useEffect(() => {
     Promise.all([
       fetch('/assets/packs.json')
@@ -164,9 +171,16 @@ export default function App() {
     setTimeout(() => setToast((c) => (c === msg ? null : c)), 2200);
   };
 
-  // Switch project cleanly
-  const handleSelectProject = (id: string) => {
+  const triggerCloudFlash = () => {
+    setPortalFlash(true);
+    setTimeout(() => setPortalFlash(false), 540);
+  };
+
+  // Switch world cleanly (used by world pill or walking through a Sky-Portal)
+  const handleSelectProject = (id: string, withFlash = false) => {
+    if (withFlash) triggerCloudFlash();
     setActiveProjectId(id);
+    setSkyBgOverride(null);
     setSelectedInstanceId(null);
     setSelectedLightId(null);
     setHistory([]);
@@ -176,7 +190,32 @@ export default function App() {
     }
   };
 
-  // Global drag-and-drop PNG directly onto viewport
+  // Walk through an edge Sky-Portal right into another world!
+  const handleEnterPortal = (targetProjectId: string, portal: WorldPortal) => {
+    handleSelectProject(targetProjectId, true);
+    showToast(t.toastPortalEntered(lang === 'en' ? portal.labelEn : portal.labelZh));
+  };
+
+  // 0.3s Instant Spontaneous New Space Conjurer ("随手变新空间")
+  const handleConjureNewSpace = () => {
+    triggerCloudFlash();
+    skySound.playPortalShift();
+    setHistory((h) => [...h.slice(-20), currentProject.instances]);
+    const kinds = currentProject.spriteDefs.map((d) => d.kind);
+    const next = conjureFreshSpace(currentProject.stylePack.id, kinds, currentProject.lighting);
+    updateCurrentProject((p) => ({
+      ...p,
+      instances: next.instances,
+      waterStrokes: next.waterStrokes,
+      lighting: next.lighting,
+    }));
+    setSkyBgOverride(next.mood.skyBg);
+    setSelectedInstanceId(null);
+    if (viewMode !== 'color') setViewMode('color');
+    showToast(t.toastConjured(lang === 'en' ? next.mood.nameEn : next.mood.nameZh));
+  };
+
+  // Global drag-and-drop transparent PNG directly onto canvas
   const handleDropFiles = async (e: React.DragEvent) => {
     e.preventDefault();
     setDragOverFile(false);
@@ -222,13 +261,18 @@ export default function App() {
     showToast(t.toastImportedSprites(newDefs.length));
   };
 
-  // Keyboard shortcuts
+  // Keyboard shortcuts (`R` to conjure new space, `⌘Z` undo, `Del` delete selected, `Esc` return to Explore)
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       if (
         document.activeElement?.tagName === 'INPUT' ||
         document.activeElement?.tagName === 'TEXTAREA'
       ) {
+        return;
+      }
+      if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
+        e.preventDefault();
+        handleConjureNewSpace();
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedInstanceId) {
@@ -250,11 +294,12 @@ export default function App() {
         setActivePopover(null);
         setDrawerOpen(false);
         setSelectedInstanceId(null);
+        setActiveTool('walk');
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [selectedInstanceId, currentProject, history]);
+  }, [selectedInstanceId, currentProject, history, lang, viewMode]);
 
   const handlePlaceInstance = (kind: AssetKind, x: number, y: number) => {
     setHistory((h) => [...h.slice(-20), currentProject.instances]);
@@ -274,7 +319,6 @@ export default function App() {
         },
       ],
     }));
-    setSelectedInstanceId(id);
   };
 
   const handleMoveInstance = (id: string, x: number, y: number) => {
@@ -323,11 +367,13 @@ export default function App() {
   };
 
   const handleChangeLighting = (next: LightingState) => {
+    setSkyBgOverride(null);
     updateCurrentProject((p) => ({ ...p, lighting: next }));
   };
 
   const handleSelectTimePreset = (preset: TimePreset) => {
     const cfg = TIME_PRESET_CONFIG[preset];
+    setSkyBgOverride(null);
     updateCurrentProject((p) => ({
       ...p,
       lighting: {
@@ -425,6 +471,14 @@ export default function App() {
     { id: 'normals', label: t.viewNormals },
   ];
 
+  const activePortals = useMemo(
+    () =>
+      (WORLD_PORTALS[currentProject.id] || []).filter((pt) =>
+        projects.some((p) => p.id === pt.targetProjectId)
+      ),
+    [currentProject.id, projects]
+  );
+
   return (
     <div
       onDragOver={(e) => {
@@ -435,9 +489,20 @@ export default function App() {
       onDrop={handleDropFiles}
       className="h-screen w-screen overflow-hidden relative bg-[#0E1015] text-white"
     >
+      {/* Dreamy Golden-White Cloud Flash on Portal Crossing / New Space Conjure */}
+      <div
+        className={`pointer-events-none fixed inset-0 z-50 transition-opacity duration-500 ${
+          portalFlash ? 'opacity-80' : 'opacity-0'
+        }`}
+        style={{
+          background:
+            'radial-gradient(circle at 50% 50%, rgba(255,252,238,0.95) 0%, rgba(255,232,184,0.65) 55%, rgba(255,255,255,0) 100%)',
+        }}
+      />
+
       {/* Drag-and-Drop Overlay */}
       {dragOverFile && (
-        <div className="fixed inset-0 z-50 bg-indigo-500/20 backdrop-blur-xs border-4 border-dashed border-indigo-400 flex items-center justify-center pointer-events-none">
+        <div className="fixed inset-0 z-50 bg-amber-400/15 backdrop-blur-xs border-4 border-dashed border-amber-300/70 flex items-center justify-center pointer-events-none">
           <div className="glass-panel px-6 py-4 rounded-2xl text-sm font-semibold text-white flex items-center gap-2.5">
             <FolderUp className="w-5 h-5 text-amber-300" />
             {t.dropPngHint}
@@ -445,7 +510,7 @@ export default function App() {
         </div>
       )}
 
-      {/* Full-Bleed Edge-to-Edge Interactive 2.5D/3D Stage */}
+      {/* Full-Bleed Walkable Sky-Island Game Stage */}
       <IslandStage
         stylePack={currentProject.stylePack}
         spriteDefs={currentProject.spriteDefs}
@@ -481,22 +546,26 @@ export default function App() {
           }))
         }
         stageExportRef={stageExportRef}
-        clearBallsSignal={clearBallsSignal}
-        onBallCountChange={setBallCount}
+        portals={activePortals}
+        onEnterPortal={handleEnterPortal}
+        callSignal={callSignal}
+        skyBgOverride={skyBgOverride}
+        studioOpen={studioOpen}
+        hideHint={Boolean(toast)}
         lang={lang}
       />
 
-      {/* TOP-LEFT: Floating Project Switcher Pill + New + EN/中 Toggle */}
+      {/* TOP-LEFT: Minimal Game World Pill + Audio + Language */}
       <div className="fixed top-4 left-4 z-30 flex items-center gap-2">
         <button
           onClick={() => {
             setDrawerOpen((v) => !v);
             setActivePopover(null);
           }}
-          className="glass-pill flex items-center gap-2.5 pl-2 pr-3.5 py-1.5 rounded-full hover:bg-zinc-900/85 transition cursor-pointer"
+          className="glass-pill flex items-center gap-2.5 pl-2 pr-3.5 py-1.5 rounded-full hover:bg-zinc-900/80 transition cursor-pointer"
         >
-          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-amber-400 via-orange-500 to-rose-500 flex items-center justify-center text-white shadow-sm">
-            <Box className="w-3.5 h-3.5" />
+          <div className="w-7 h-7 rounded-full bg-gradient-to-br from-amber-300 via-orange-400 to-rose-400 flex items-center justify-center text-zinc-950 shadow-sm">
+            <Sparkles className="w-3.5 h-3.5" />
           </div>
           <div className="text-left leading-none">
             <div className="text-xs font-semibold text-white flex items-center gap-1.5">
@@ -508,15 +577,14 @@ export default function App() {
 
         <button
           onClick={() => {
-            setModalTab('create');
-            setModalOpen(true);
-            setDrawerOpen(false);
-            setActivePopover(null);
+            const next = !soundMuted;
+            setSoundMuted(next);
+            skySound.setMuted(next);
           }}
-          title={t.tooltipNewProject}
+          title={soundMuted ? t.soundOff : t.soundOn}
           className="glass-pill w-9 h-9 rounded-full flex items-center justify-center text-white/80 hover:text-white hover:bg-white/15 transition cursor-pointer"
         >
-          <Plus className="w-4 h-4" />
+          {soundMuted ? <VolumeX className="w-4 h-4 text-white/45" /> : <Volume2 className="w-4 h-4 text-amber-200" />}
         </button>
 
         <button
@@ -528,118 +596,151 @@ export default function App() {
         </button>
       </div>
 
-      {/* TOP-CENTER: Floating View Mode Segmented Pill */}
-      <div className="fixed top-4 left-1/2 -translate-x-1/2 z-30 glass-pill p-1 rounded-full flex items-center gap-0.5">
-        {viewModes.map((vm) => {
-          const active = viewMode === vm.id;
-          return (
+      {/* TOP-CENTER: Only visible when user expands Studio mode — keeps sky 100% pure by default! */}
+      {studioOpen && (
+        <div className="fixed top-4 left-1/2 -translate-x-1/2 z-30 glass-pill p-1 rounded-full flex items-center gap-0.5">
+          {viewModes.map((vm) => {
+            const active = viewMode === vm.id;
+            return (
+              <button
+                key={vm.id}
+                onClick={() => setViewMode(vm.id)}
+                className={`px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-white text-zinc-950 font-semibold shadow-sm'
+                    : 'text-white/70 hover:text-white'
+                }`}
+              >
+                {vm.id === 'exploded' && <Layers className="w-3.5 h-3.5" />}
+                {vm.label}
+              </button>
+            );
+          })}
+        </div>
+      )}
+
+      {/* TOP-RIGHT: Minimal Studio Toggle (expands Light / Layers / AI / Export on demand) */}
+      <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5">
+        {studioOpen && (
+          <div className="glass-pill p-1 rounded-full flex items-center gap-0.5">
             <button
-              key={vm.id}
-              onClick={() => setViewMode(vm.id)}
-              className={`px-3.5 py-1.5 rounded-full text-xs font-medium transition cursor-pointer whitespace-nowrap flex items-center gap-1.5 ${
-                active
-                  ? 'bg-white text-zinc-950 font-semibold shadow-sm'
-                  : 'text-white/70 hover:text-white'
+              onClick={() => {
+                setActivePopover((p) => (p === 'lighting' ? null : 'lighting'));
+                setDrawerOpen(false);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                activePopover === 'lighting'
+                  ? 'bg-white text-zinc-950 font-semibold'
+                  : 'text-white/75 hover:text-white hover:bg-white/10'
               }`}
             >
-              {vm.id === 'exploded' && <Layers className="w-3.5 h-3.5" />}
-              {vm.label}
+              <SlidersHorizontal className="w-3.5 h-3.5" />
+              {t.btnLighting}
             </button>
-          );
-        })}
-      </div>
 
-      {/* TOP-RIGHT: Floating Minimal Controls */}
-      <div className="fixed top-4 right-4 z-30 glass-pill p-1 rounded-full flex items-center gap-0.5">
+            <button
+              onClick={() => {
+                setActivePopover((p) => (p === 'layers' ? null : 'layers'));
+                setDrawerOpen(false);
+              }}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
+                activePopover === 'layers'
+                  ? 'bg-white text-zinc-950 font-semibold'
+                  : 'text-white/75 hover:text-white hover:bg-white/10'
+              }`}
+            >
+              <Layers className="w-3.5 h-3.5" />
+              {t.btnLayers}
+            </button>
+
+            <button
+              onClick={() => {
+                setModalTab('ai');
+                setModalOpen(true);
+                setActivePopover(null);
+              }}
+              title={t.tooltipAiStudio}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-amber-200 hover:bg-amber-400/18 transition cursor-pointer"
+            >
+              <Sparkles className="w-3.5 h-3.5" />
+              {t.btnAI}
+            </button>
+
+            <button
+              onClick={handleExportZip}
+              disabled={exporting}
+              title={t.tooltipExport}
+              className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-zinc-950 hover:bg-amber-200 text-xs font-semibold transition cursor-pointer"
+            >
+              {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
+              {t.btnExport}
+            </button>
+          </div>
+        )}
+
         <button
           onClick={() => {
-            setActivePopover((p) => (p === 'lighting' ? null : 'lighting'));
-            setDrawerOpen(false);
+            setStudioOpen((v) => {
+              const next = !v;
+              if (!next) {
+                setActivePopover(null);
+                if (viewMode !== 'color') setViewMode('color');
+              }
+              return next;
+            });
           }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-            activePopover === 'lighting'
-              ? 'bg-white text-zinc-950 font-semibold'
-              : 'text-white/75 hover:text-white hover:bg-white/10'
+          className={`glass-pill h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-medium transition cursor-pointer ${
+            studioOpen ? 'bg-white text-zinc-950 font-semibold' : 'text-white/80 hover:text-white hover:bg-white/15'
           }`}
         >
-          <SlidersHorizontal className="w-3.5 h-3.5" />
-          {t.btnLighting}
+          <Wrench className="w-3.5 h-3.5" />
+          <span>{t.btnStudio}</span>
         </button>
-
-        <button
-          onClick={() => {
-            setActivePopover((p) => (p === 'layers' ? null : 'layers'));
-            setDrawerOpen(false);
-          }}
-          className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-medium transition cursor-pointer ${
-            activePopover === 'layers'
-              ? 'bg-white text-zinc-950 font-semibold'
-              : 'text-white/75 hover:text-white hover:bg-white/10'
-          }`}
-        >
-          <Layers className="w-3.5 h-3.5" />
-          {t.btnLayers}
-        </button>
-
-        <div className="w-px h-4 bg-white/15 mx-0.5" />
 
         <button
           onClick={() => {
             setModalTab('ai');
             setModalOpen(true);
+            setDrawerOpen(false);
             setActivePopover(null);
           }}
-          title={t.tooltipAiStudio}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full text-xs font-medium text-amber-200 hover:bg-amber-400/18 transition cursor-pointer"
+          title={t.tooltipNewProject}
+          className="glass-pill w-9 h-9 rounded-full flex items-center justify-center text-amber-200 hover:bg-amber-400/20 transition cursor-pointer"
         >
-          <Sparkles className="w-3.5 h-3.5" />
-          {t.btnAI}
-        </button>
-
-        <button
-          onClick={handleExportZip}
-          disabled={exporting}
-          title={t.tooltipExport}
-          className="flex items-center gap-1 px-3 py-1.5 rounded-full bg-white text-zinc-950 hover:bg-amber-200 text-xs font-semibold transition cursor-pointer"
-        >
-          {exporting ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Download className="w-3.5 h-3.5" />}
-          {t.btnExport}
+          <Plus className="w-4 h-4" />
         </button>
       </div>
 
-      {/* BOTTOM-CENTER: macOS-Style Floating Asset & Tool Dock */}
+      {/* BOTTOM-CENTER: Clean Sky-Game Hotbar */}
       <FloatingDock
         stylePack={currentProject.stylePack}
         spriteDefs={currentProject.spriteDefs}
         activeTool={activeTool}
         activePlaceKind={activePlaceKind}
         waterStrokeCount={currentProject.waterStrokes.length}
-        ballCount={ballCount}
         canUndo={history.length > 0}
         selectedInstance={selectedInstance}
         selectedInstanceDef={selectedInstanceDef}
-        onSelectTool={(t) => {
-          setActiveTool(t);
-          if (t === 'light') {
+        onSelectTool={(tool) => {
+          setActiveTool(tool);
+          if (tool !== 'select') setSelectedInstanceId(null);
+          if (tool === 'light') {
             setOverlays((o) => ({ ...o, showLightGizmos: true }));
           }
-          if ((t === 'light' || t === 'torch' || t === 'play' || t === 'balls') && viewMode !== 'color' && viewMode !== 'mesh3d') {
-            setViewMode('color');
-          }
-          if ((t === 'play' || t === 'balls') && viewMode !== 'color') {
-            setViewMode('color');
-          }
+          if (viewMode !== 'color') setViewMode('color');
         }}
         onSelectPlaceKind={(kind) => {
           setActivePlaceKind(kind);
           setActiveTool('place');
+          setSelectedInstanceId(null);
           if (viewMode !== 'color') setViewMode('color');
         }}
+        onTriggerLightCall={() => setCallSignal((c) => c + 1)}
+        onConjureNewSpace={handleConjureNewSpace}
         onClearWater={() => updateCurrentProject((p) => ({ ...p, waterStrokes: [] }))}
-        onClearBalls={() => setClearBallsSignal((c) => c + 1)}
         onUndo={handleUndo}
         onOpenAddSprite={() => {
-          setModalTab('import');
+          setModalTab('ai');
           setModalOpen(true);
         }}
         onUpdateInstance={handleUpdateInstance}
@@ -648,50 +749,16 @@ export default function App() {
         lang={lang}
       />
 
-      {/* BOTTOM-RIGHT: Sleek Daylight Sun-Arc Slider (for sunlit Real Interior & daylight scenes) */}
-      {viewMode === 'color' && currentProject.stylePack.id === 'loft' && (
-        <div className="fixed bottom-4 right-4 z-30 glass-pill hidden md:flex items-center gap-2.5 px-3.5 py-2 rounded-full text-xs text-white/85">
-          <Sun className="w-3.5 h-3.5 text-amber-300 shrink-0" />
-          <span className="text-[11px] font-medium text-white/75 whitespace-nowrap">
-            {t.sunArcLabel}
-          </span>
-          <input
-            type="range"
-            min={240}
-            max={355}
-            step={1}
-            value={Math.max(240, Math.min(355, Math.round(currentProject.lighting.sunAngle)))}
-            onChange={(e) => {
-              const angle = Number(e.target.value);
-              const tNorm = (angle - 240) / (355 - 240);
-              const elev = 58 - Math.abs(tNorm - 0.5) * 44;
-              handleChangeLighting({
-                ...currentProject.lighting,
-                timePreset: tNorm < 0.35 ? 'noon' : 'golden',
-                sunAngle: angle,
-                sunElevation: elev,
-                relightStrength: Math.max(0.22, currentProject.lighting.relightStrength),
-              });
-            }}
-            className="studio-slider w-24"
-            title={t.sunAngle}
-          />
-          <span className="font-mono text-[10px] text-white/55 w-7 text-right">
-            {Math.round(currentProject.lighting.sunAngle)}°
-          </span>
-        </div>
-      )}
-
-      {/* Collapsible Floating Drawers */}
+      {/* Collapsible Drawers */}
       <ProjectDrawer
         open={drawerOpen}
         projects={projects}
         activeProjectId={currentProject.id}
-        onSelectProject={handleSelectProject}
+        onSelectProject={(id) => handleSelectProject(id, true)}
         onDeleteProject={(id) => {
           deleteUserProject(id);
           setProjects((prev) => prev.filter((p) => p.id !== id));
-          if (activeProjectId === id) setActiveProjectId('proj_loft');
+          if (activeProjectId === id) setActiveProjectId('proj_autumn');
           showToast(t.toastDeletedProject);
         }}
         onOpenCreateProject={() => {
@@ -734,6 +801,7 @@ export default function App() {
           const fresh = createBuiltinProjects().find((b) => b.id === currentProject.id);
           if (fresh) {
             updateCurrentProject(() => fresh);
+            setSkyBgOverride(null);
             showToast(t.toastReset);
           }
         }}
@@ -746,7 +814,7 @@ export default function App() {
         lang={lang}
       />
 
-      {/* Create Project / Import / Nano Banana 3 Modal */}
+      {/* Create / Import / Nano Banana 3 Conjure Modal */}
       <ProjectModal
         open={modalOpen}
         initialTab={modalTab}
@@ -761,11 +829,10 @@ export default function App() {
           saveUserProject(proj);
           setProjects((prev) => [...prev, proj]);
           setActiveProjectId(proj.id);
+          setSkyBgOverride(null);
           setViewMode('color');
-          if (proj.spriteDefs[0]) {
-            setActivePlaceKind(proj.spriteDefs[0].kind);
-            setActiveTool('place');
-          }
+          setActiveTool('walk');
+          triggerCloudFlash();
           showToast(t.toastCreatedProject(proj.name));
         }}
         onAddSpriteToCurrent={(def) => {
@@ -783,9 +850,13 @@ export default function App() {
         lang={lang}
       />
 
-      {/* Minimal Toast */}
+      {/* Minimal Toast — cleanly occupies the hint slot so pills never collide */}
       {toast && (
-        <div className="fixed top-16 left-1/2 -translate-x-1/2 z-50 glass-pill px-4 py-1.5 rounded-full text-xs text-white/95 pointer-events-none">
+        <div
+          className={`fixed ${
+            studioOpen ? 'top-[62px]' : 'top-4'
+          } left-1/2 -translate-x-1/2 z-50 glass-pill px-4 py-1.5 rounded-full text-xs text-amber-100 border-amber-300/35 pointer-events-none shadow-lg`}
+        >
           {toast}
         </div>
       )}

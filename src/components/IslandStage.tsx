@@ -15,6 +15,8 @@ import type {
 } from '../types/world';
 import { TIME_PRESET_CONFIG } from '../engine/presets';
 import { COPY, type Lang } from '../i18n';
+import type { WorldPortal } from '../engine/skyRealms';
+import { skySound } from '../engine/soundscape';
 import { TerrainRelightRenderer } from '../engine/webglRelight';
 
 const STAGE_W = 1344;
@@ -53,19 +55,18 @@ interface SmokePuff {
   maxLife: number;
 }
 
-interface GlowBall {
-  id: number;
+interface LightPulseWave {
   x: number;
   y: number;
-  vx: number;
-  vy: number;
-  floorY: number;
-  radius: number;
+  age: number; // 0..1
   color: string;
-  trail: Array<{ x: number; y: number }>;
 }
 
-const BALL_COLORS = ['#FFB84D', '#38BDF8', '#F472B6', '#34D399', '#A78BFA'];
+interface WaterSplashRing {
+  x: number;
+  y: number;
+  age: number; // 0..1
+}
 
 interface IslandStageProps {
   stylePack: StylePack;
@@ -92,8 +93,12 @@ interface IslandStageProps {
   onAddWaterStroke: (stroke: WaterStroke) => void;
   onUpdateWaterStroke: (id: string, points: Array<{ x: number; y: number }>) => void;
   stageExportRef?: React.MutableRefObject<(() => string | null) | null>;
-  clearBallsSignal?: number;
-  onBallCountChange?: (n: number) => void;
+  portals?: WorldPortal[];
+  onEnterPortal?: (targetProjectId: string, portal: WorldPortal) => void;
+  callSignal?: number;
+  skyBgOverride?: string | null;
+  studioOpen?: boolean;
+  hideHint?: boolean;
   lang: Lang;
 }
 
@@ -134,8 +139,12 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   onAddWaterStroke,
   onUpdateWaterStroke,
   stageExportRef,
-  clearBallsSignal = 0,
-  onBallCountChange,
+  portals = [],
+  onEnterPortal,
+  callSignal = 0,
+  skyBgOverride = null,
+  studioOpen = false,
+  hideHint = false,
   lang,
 }) => {
   const t = COPY[lang];
@@ -160,8 +169,17 @@ export const IslandStage: React.FC<IslandStageProps> = ({
   const burstsRef = useRef<BurstParticle[]>([]);
   const ambientParticlesRef = useRef<AmbientParticle[]>([]);
   const smokePuffsRef = useRef<SmokePuff[]>([]);
-  const glowBallsRef = useRef<GlowBall[]>([]);
-  const ballIdSeqRef = useRef<number>(1);
+  const travelerImgRef = useRef<HTMLImageElement | null>(null);
+  const lightPulsesRef = useRef<LightPulseWave[]>([]);
+  const splashRingsRef = useRef<WaterSplashRing[]>([]);
+  const portalCooldownRef = useRef<number>(0);
+  const lastWaterDropMsRef = useRef<number>(0);
+  const portalsRef = useRef<WorldPortal[]>(portals);
+  portalsRef.current = portals;
+  const onEnterPortalRef = useRef(onEnterPortal);
+  onEnterPortalRef.current = onEnterPortal;
+  const langRef = useRef<Lang>(lang);
+  langRef.current = lang;
   const keysDownRef = useRef<Set<string>>(new Set());
   const explorerRef = useRef<{
     x: number;
@@ -174,8 +192,8 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     targetY: number | null;
     rippleAge: number;
   }>({
-    x: 0.33,
-    y: 0.88,
+    x: 0.48,
+    y: 0.56,
     vx: 0,
     vy: 0,
     facing: 1,
@@ -185,20 +203,55 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     rippleAge: 1,
   });
 
-  // Clear glow balls on external signal or project switch
+  // Preload Sky-Child Traveler sprite once
   useEffect(() => {
-    if (clearBallsSignal > 0) {
-      glowBallsRef.current = [];
-      onBallCountChange?.(0);
+    const img = new Image();
+    img.crossOrigin = 'anonymous';
+    img.onload = () => {
+      travelerImgRef.current = img;
+    };
+    img.src = '/assets/shared/sky_traveler.png';
+  }, []);
+
+  // Trigger Sky-inspired golden Light Call pulse wave
+  const triggerLightCall = () => {
+    const ex = explorerRef.current;
+    lightPulsesRef.current.push({
+      x: ex.x,
+      y: ex.y - 0.045,
+      age: 0,
+      color: '#FFE49E',
+    });
+    skySound.playLightCall();
+    // Release gentle golden stardust motes around traveler & nearby trees
+    for (let i = 0; i < 20; i++) {
+      const a = (i / 20) * Math.PI * 2 + Math.random() * 0.25;
+      const spd = 1.4 + Math.random() * 2.8;
+      burstsRef.current.push({
+        x: ex.x * STAGE_W,
+        y: (ex.y - 0.04) * STAGE_H,
+        vx: Math.cos(a) * spd,
+        vy: Math.sin(a) * spd - 0.9,
+        life: 0,
+        maxLife: 38 + Math.random() * 24,
+        size: 2.5 + Math.random() * 2.8,
+        color: i % 2 === 0 ? '#FFF4C2' : '#FFD166',
+      });
     }
-  }, [clearBallsSignal]);
+  };
 
   useEffect(() => {
-    glowBallsRef.current = [];
-    onBallCountChange?.(0);
+    if (callSignal > 0) {
+      triggerLightCall();
+    }
+  }, [callSignal]);
+
+  // Reset traveler gracefully to center of island when entering a new world
+  useEffect(() => {
+    portalCooldownRef.current = performance.now() + 1800;
     explorerRef.current = {
-      x: stylePack.id === 'loft' ? 0.33 : 0.48,
-      y: stylePack.id === 'loft' ? 0.88 : 0.56,
+      x: 0.48,
+      y: 0.57,
       vx: 0,
       vy: 0,
       facing: 1,
@@ -209,11 +262,16 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     };
   }, [stylePack.id]);
 
-  // WASD / Arrow keys for Play Mode
+  // WASD / Arrow keys + Space Light Call (always active in color mode!)
   useEffect(() => {
     const onDown = (e: KeyboardEvent) => {
-      if (stateRef.current.activeTool !== 'play') return;
+      if (stateRef.current.viewMode !== 'color') return;
       if (document.activeElement?.tagName === 'INPUT' || document.activeElement?.tagName === 'TEXTAREA') return;
+      if (e.code === 'Space') {
+        e.preventDefault();
+        triggerLightCall();
+        return;
+      }
       const k = e.key.toLowerCase();
       if (['w', 'a', 's', 'd', 'arrowup', 'arrowdown', 'arrowleft', 'arrowright'].includes(k)) {
         e.preventDefault();
@@ -235,15 +293,13 @@ export const IslandStage: React.FC<IslandStageProps> = ({
 
   // Interactive drag state
   const dragRef = useRef<{
-    type: 'instance' | 'light' | 'water' | 'orbit' | 'ball' | null;
+    type: 'instance' | 'light' | 'water' | 'orbit' | null;
     id?: string;
     offsetX?: number;
     offsetY?: number;
     points?: Array<{ x: number; y: number }>;
     startClientX?: number;
     startClientY?: number;
-    startNormX?: number;
-    startNormY?: number;
     startRotX?: number;
     startRotZ?: number;
   }>({ type: null });
@@ -536,9 +592,9 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       torchPosRef.current.y += (pointerNormRef.current.y - torchPosRef.current.y) * 0.16;
       const torchColor = TORCH_PALETTE[torchColorIdxRef.current % TORCH_PALETTE.length];
 
-      // Update Play Mode Explorer position (WASD / Arrows / tap-to-walk)
-      const isPlaying = s.activeTool === 'play' && s.viewMode === 'color';
-      if (isPlaying) {
+      // Update Sky-Child Traveler movement (always present in color mode!)
+      const isTravelerVisible = s.viewMode === 'color';
+      if (isTravelerVisible) {
         const ex = explorerRef.current;
         const keys = keysDownRef.current;
         let ix = 0;
@@ -548,7 +604,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
         if (keys.has('w') || keys.has('arrowup')) iy -= 1;
         if (keys.has('s') || keys.has('arrowdown')) iy += 1;
 
-        const speed = 0.0046;
+        const speed = 0.0044;
         if (ix !== 0 || iy !== 0) {
           const len = Math.hypot(ix, iy);
           ex.vx = (ix / len) * speed;
@@ -563,112 +619,114 @@ export const IslandStage: React.FC<IslandStageProps> = ({
             ex.targetX = null;
             ex.targetY = null;
           } else {
-            ex.vx = (dx / dist) * speed * 1.1;
-            ex.vy = (dy / dist) * speed * 1.25;
+            ex.vx = (dx / dist) * speed * 1.15;
+            ex.vy = (dy / dist) * speed * 1.28;
           }
         } else {
-          ex.vx *= 0.72;
-          ex.vy *= 0.72;
+          ex.vx *= 0.74;
+          ex.vy *= 0.74;
         }
 
-        const minY = s.stylePack.id === 'loft' ? 0.68 : 0.28;
-        const maxY = s.stylePack.id === 'loft' ? 0.94 : 0.78;
-        const minX = s.stylePack.id === 'loft' ? 0.09 : 0.14;
-        const maxX = s.stylePack.id === 'loft' ? 0.92 : 0.86;
-        ex.x = Math.min(maxX, Math.max(minX, ex.x + ex.vx));
-        ex.y = Math.min(maxY, Math.max(minY, ex.y + ex.vy));
+        // Keep traveler gracefully within floating island diamond bounds
+        const nx = Math.min(0.84, Math.max(0.16, ex.x + ex.vx));
+        const ny = Math.min(0.78, Math.max(0.25, ex.y + ex.vy));
+        ex.x = nx;
+        ex.y = ny;
+
         if (Math.abs(ex.vx) > 0.0004) ex.facing = ex.vx >= 0 ? 1 : -1;
         const movingSpd = Math.hypot(ex.vx, ex.vy);
         if (movingSpd > 0.0005) {
-          ex.walkPhase += 0.24;
+          ex.walkPhase += 0.22;
+          // Soft stardust cape trail motes while gliding
+          if (frame % 4 === 0) {
+            burstsRef.current.push({
+              x: (ex.x - ex.facing * 0.012) * STAGE_W + (Math.random() - 0.5) * 8,
+              y: (ex.y - 0.035) * STAGE_H + (Math.random() - 0.5) * 6,
+              vx: -ex.vx * 18 + (Math.random() - 0.5) * 0.4,
+              vy: -0.35 - Math.random() * 0.45,
+              life: 0,
+              maxLife: 24 + Math.random() * 14,
+              size: 1.8 + Math.random() * 2.2,
+              color: Math.random() > 0.4 ? '#FFF2B8' : '#FFD166',
+            });
+          }
+
+          // Check if stepping across any carved river -> water splash ripples + soft drop chime!
+          let inWater = false;
+          for (const stroke of s.waterStrokes) {
+            for (const wp of stroke.points) {
+              if (Math.hypot((ex.x - wp.x) * 1.77, ex.y - wp.y) < 0.042) {
+                inWater = true;
+                break;
+              }
+            }
+            if (inWater) break;
+          }
+          if (inWater && frame % 9 === 0) {
+            splashRingsRef.current.push({ x: ex.x, y: ex.y, age: 0 });
+            if (now - lastWaterDropMsRef.current > 240) {
+              lastWaterDropMsRef.current = now;
+              skySound.playWaterDrop();
+            }
+          }
         }
         ex.rippleAge = Math.min(1, ex.rippleAge + 0.032);
-      }
 
-      // Update Physics Glow Balls (gravity, floor/wall bounce, furniture top bounce)
-      if (glowBallsRef.current.length > 0 && s.viewMode === 'color') {
-        const minX = s.stylePack.id === 'loft' ? 0.06 : 0.08;
-        const maxX = s.stylePack.id === 'loft' ? 0.94 : 0.92;
-        for (const ball of glowBallsRef.current) {
-          ball.trail.push({ x: ball.x, y: ball.y });
-          if (ball.trail.length > 10) ball.trail.shift();
-
-          ball.vy += 0.00068; // gravity
-          ball.vx *= 0.996;
-          ball.x += ball.vx;
-          ball.y += ball.vy;
-
-          // Left/right wall bounce
-          if (ball.x < minX) {
-            ball.x = minX;
-            ball.vx = Math.abs(ball.vx) * 0.82;
-          } else if (ball.x > maxX) {
-            ball.x = maxX;
-            ball.vx = -Math.abs(ball.vx) * 0.82;
-          }
-          if (ball.y < 0.08) {
-            ball.y = 0.08;
-            ball.vy = Math.abs(ball.vy) * 0.72;
-          }
-
-          // Floor / rug bounce
-          if (ball.y >= ball.floorY) {
-            ball.y = ball.floorY;
-            if (Math.abs(ball.vy) > 0.0035) {
-              ball.vy = -Math.abs(ball.vy) * 0.74;
-              ball.vx *= 0.93;
-              // Impact spark burst on crisp bounce
-              for (let k = 0; k < 5; k++) {
-                const ang = -Math.PI * (0.15 + Math.random() * 0.7);
-                const sp = 1.2 + Math.random() * 2.2;
-                burstsRef.current.push({
-                  x: ball.x * STAGE_W,
-                  y: ball.y * STAGE_H,
-                  vx: Math.cos(ang) * sp,
-                  vy: Math.sin(ang) * sp,
-                  life: 0,
-                  maxLife: 18 + Math.random() * 10,
-                  size: 2.2 + Math.random() * 2,
-                  color: ball.color,
-                });
-              }
-            } else {
-              ball.vy = 0;
-              ball.vx *= 0.96;
+        // Check if traveler walked into an active edge Sky-Portal!
+        if (now > portalCooldownRef.current && portalsRef.current.length > 0 && onEnterPortalRef.current) {
+          for (const portal of portalsRef.current) {
+            const pDist = Math.hypot((ex.x - portal.x) * 1.5, ex.y - portal.y);
+            if (pDist < 0.048) {
+              portalCooldownRef.current = now + 2200;
+              ex.targetX = null;
+              ex.targetY = null;
+              skySound.playPortalShift();
+              onEnterPortalRef.current(portal.targetProjectId, portal);
+              break;
             }
           }
         }
       }
 
-      // Collect real-time WebGL point lights physically bound to light-emitting sprites + Explorer lantern + Glow Balls!
+      // Advance Light Call pulse waves & water splash rings
+      for (let i = lightPulsesRef.current.length - 1; i >= 0; i--) {
+        lightPulsesRef.current[i].age += 0.014;
+        if (lightPulsesRef.current[i].age >= 1) lightPulsesRef.current.splice(i, 1);
+      }
+      for (let i = splashRingsRef.current.length - 1; i >= 0; i--) {
+        splashRingsRef.current[i].age += 0.028;
+        if (splashRingsRef.current[i].age >= 1) splashRingsRef.current.splice(i, 1);
+      }
+
+      // Collect real-time WebGL point lights bound to Sky-Child starlight + Portals + glowing sprites!
       const defMapForLights = new Map(s.spriteDefs.map((d) => [d.kind, d]));
       const boundLights: LightingState['lights'] = [];
-      if (isPlaying) {
+      if (isTravelerVisible) {
         const ex = explorerRef.current;
+        const activePulse = lightPulsesRef.current[lightPulsesRef.current.length - 1];
+        const callBoost = activePulse ? Math.sin(activePulse.age * Math.PI) * 1.25 : 0;
         boundLights.push({
-          id: 'bound_explorer_lantern',
-          name: 'Explorer Lantern',
-          x: Math.min(0.98, Math.max(0.02, ex.x + ex.facing * 0.024)),
-          y: Math.min(0.98, Math.max(0.02, ex.y - 0.068)),
+          id: 'bound_sky_traveler',
+          name: 'Sky Traveler',
+          x: Math.min(0.98, Math.max(0.02, ex.x)),
+          y: Math.min(0.98, Math.max(0.02, ex.y - 0.045)),
           z: 0.14,
-          color: '#FFB84D',
-          intensity: 1.55,
-          radius: 0.30,
+          color: '#FFE099',
+          intensity: 1.15 + callBoost,
+          radius: 0.25 + callBoost * 0.16,
           enabled: true,
         });
       }
-      // Up to 4 newest physics glow balls emit live normal-mapped WebGL light!
-      const activeBalls = glowBallsRef.current.slice(-4);
-      for (const b of activeBalls) {
+      for (const p of portalsRef.current.slice(0, 2)) {
         boundLights.push({
-          id: `bound_ball_${b.id}`,
-          name: 'Glow Ball',
-          x: Math.min(0.98, Math.max(0.02, b.x)),
-          y: Math.min(0.98, Math.max(0.02, b.y)),
-          z: 0.12,
-          color: b.color,
-          intensity: 1.45,
-          radius: 0.27,
+          id: `bound_portal_${p.id}`,
+          name: p.labelEn,
+          x: p.x,
+          y: p.y - 0.03,
+          z: 0.14,
+          color: p.color,
+          intensity: 0.85 + Math.sin(timeSec * 2.4) * 0.18,
+          radius: 0.20,
           enabled: true,
         });
       }
@@ -918,8 +976,8 @@ export const IslandStage: React.FC<IslandStageProps> = ({
           const isNightOrSunset =
             s.lighting.timePreset === 'night' || s.lighting.timePreset === 'sunset';
 
-          // Helper to draw Y-sorted playable Explorer character (with warm lantern)
-          let explorerDrawn = !isPlaying;
+          // Helper to draw Y-sorted Sky-Child Traveler sprite (Sky: Children of the Light inspired!)
+          let explorerDrawn = !isTravelerVisible;
           const drawExplorer = () => {
             if (explorerDrawn) return;
             explorerDrawn = true;
@@ -928,19 +986,40 @@ export const IslandStage: React.FC<IslandStageProps> = ({
             const pShiftY = parallaxRef.current.y * s.lighting.depthParallax * (ex.y - 0.35) * 8;
             const px = ex.x * STAGE_W + pShiftX;
             const py = ex.y * STAGE_H + pShiftY;
-            const scale = s.stylePack.id === 'loft' ? 1.18 : 0.86;
-            const bob = Math.abs(Math.sin(ex.walkPhase)) * 5 * scale;
-            const stride = Math.sin(ex.walkPhase) * 6 * scale;
+            const isMoving = Math.hypot(ex.vx, ex.vy) > 0.0005;
+            const hoverBob = isMoving
+              ? Math.abs(Math.sin(ex.walkPhase)) * 7 + 3
+              : Math.sin(timeSec * 2.4) * 2.2;
+            const lean = isMoving ? ex.facing * 0.06 : Math.sin(timeSec * 1.6) * 0.015;
 
-            // Tap-to-walk target ripple ring
+            // Tap-to-walk target golden ripple ring on ground
             if (ex.targetX !== null && ex.targetY !== null && ex.rippleAge < 1) {
               const tx = ex.targetX * STAGE_W;
               const ty = ex.targetY * STAGE_H;
               ctx.save();
-              ctx.strokeStyle = `rgba(255, 200, 102, ${(1 - ex.rippleAge) * 0.85})`;
+              ctx.strokeStyle = `rgba(255, 224, 140, ${(1 - ex.rippleAge) * 0.9})`;
               ctx.lineWidth = 2;
               ctx.beginPath();
-              ctx.ellipse(tx, ty, 10 + ex.rippleAge * 24, 4 + ex.rippleAge * 10, 0, 0, Math.PI * 2);
+              ctx.ellipse(tx, ty, 8 + ex.rippleAge * 26, 3.5 + ex.rippleAge * 11, 0, 0, Math.PI * 2);
+              ctx.stroke();
+              ctx.restore();
+            }
+
+            // Water splash ripple rings underfoot
+            for (const sp of splashRingsRef.current) {
+              ctx.save();
+              ctx.strokeStyle = `rgba(210, 245, 255, ${(1 - sp.age) * 0.85})`;
+              ctx.lineWidth = 2;
+              ctx.beginPath();
+              ctx.ellipse(
+                sp.x * STAGE_W,
+                sp.y * STAGE_H,
+                8 + sp.age * 30,
+                3.5 + sp.age * 13,
+                0,
+                0,
+                Math.PI * 2
+              );
               ctx.stroke();
               ctx.restore();
             }
@@ -948,94 +1027,42 @@ export const IslandStage: React.FC<IslandStageProps> = ({
             ctx.save();
             ctx.translate(px, py);
 
-            // Soft contact shadow
-            ctx.fillStyle = 'rgba(20, 16, 12, 0.32)';
+            // Soft grounded shadow
+            ctx.fillStyle = 'rgba(26, 20, 14, 0.26)';
             ctx.beginPath();
-            ctx.ellipse(0, 2 * scale, 18 * scale, 6.5 * scale, 0, 0, Math.PI * 2);
+            ctx.ellipse(0, 2, 16, 6, 0, 0, Math.PI * 2);
             ctx.fill();
 
-            ctx.scale(ex.facing * scale, scale);
-            ctx.translate(0, -bob);
-
-            // Legs
-            ctx.strokeStyle = '#2B2D42';
-            ctx.lineWidth = 5;
-            ctx.lineCap = 'round';
-            ctx.beginPath();
-            ctx.moveTo(-5, -16);
-            ctx.lineTo(-5 - stride * 0.65, -2);
-            ctx.moveTo(5, -16);
-            ctx.lineTo(5 + stride * 0.65, -2);
-            ctx.stroke();
-
-            // Cozy Explorer Coat (terracotta-amber)
-            ctx.fillStyle = '#D97736';
-            ctx.beginPath();
-            ctx.roundRect(-12, -46, 24, 32, 10);
-            ctx.fill();
-            ctx.strokeStyle = 'rgba(255,255,255,0.28)';
-            ctx.lineWidth = 1.2;
-            ctx.stroke();
-
-            // Cream Scarf
-            ctx.fillStyle = '#FEF3C7';
-            ctx.beginPath();
-            ctx.roundRect(-13, -49, 26, 8, 4);
-            ctx.fill();
-
-            // Head
-            ctx.fillStyle = '#FFE4C4';
-            ctx.beginPath();
-            ctx.arc(0, -60, 12.5, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Cozy Explorer Cap / Hair
-            ctx.fillStyle = '#3B2F2F';
-            ctx.beginPath();
-            ctx.arc(0, -63, 12.8, Math.PI, Math.PI * 2);
-            ctx.fill();
-            ctx.beginPath();
-            ctx.roundRect(-2, -65, 16, 4.5, 2);
-            ctx.fill();
-
-            // Expressive Eye
-            ctx.fillStyle = '#1E1B18';
-            ctx.beginPath();
-            ctx.arc(5, -60, 2, 0, Math.PI * 2);
-            ctx.fill();
-
-            // Outstretched arm + glowing hand lantern
-            ctx.strokeStyle = '#C26227';
-            ctx.lineWidth = 4.5;
-            ctx.beginPath();
-            ctx.moveTo(6, -38);
-            ctx.lineTo(22, -36);
-            ctx.stroke();
-
-            // Lantern pole & warm glass bulb
-            ctx.strokeStyle = '#6B5344';
-            ctx.lineWidth = 2;
-            ctx.beginPath();
-            ctx.moveTo(22, -46);
-            ctx.lineTo(22, -26);
-            ctx.stroke();
-
+            // Warm starlight halo around the Sky-Child's cape
             ctx.save();
             ctx.globalCompositeOperation = 'screen';
-            const lGrad = ctx.createRadialGradient(22, -38, 2, 22, -38, 56);
-            lGrad.addColorStop(0, 'rgba(255, 245, 200, 0.95)');
-            lGrad.addColorStop(0.3, 'rgba(255, 190, 88, 0.45)');
-            lGrad.addColorStop(1, 'rgba(255, 170, 60, 0)');
-            ctx.fillStyle = lGrad;
+            const aura = ctx.createRadialGradient(0, -34 - hoverBob, 4, 0, -34 - hoverBob, 62);
+            aura.addColorStop(0, 'rgba(255, 236, 175, 0.52)');
+            aura.addColorStop(0.45, 'rgba(255, 205, 118, 0.2)');
+            aura.addColorStop(1, 'rgba(255, 190, 90, 0)');
+            ctx.fillStyle = aura;
             ctx.beginPath();
-            ctx.arc(22, -38, 56, 0, Math.PI * 2);
+            ctx.arc(0, -34 - hoverBob, 62, 0, Math.PI * 2);
             ctx.fill();
             ctx.restore();
 
-            ctx.fillStyle = '#FFF5CC';
-            ctx.beginPath();
-            ctx.arc(22, -38, 5.5, 0, Math.PI * 2);
-            ctx.fill();
+            ctx.translate(0, -hoverBob);
+            ctx.rotate(lean);
+            // Sky-Child sprite naturally faces slightly right; flip when heading left
+            if (ex.facing < 0) ctx.scale(-1, 1);
+
+            const tImg = travelerImgRef.current;
+            if (tImg && tImg.complete && tImg.naturalWidth > 0) {
+              const drawH = 74;
+              const drawW = drawH * (tImg.naturalWidth / tImg.naturalHeight);
+              ctx.drawImage(tImg, -drawW * 0.5, -drawH * 0.96, drawW, drawH);
+            } else {
+              // Graceful fallback silhouette before image finishes decoding
+              ctx.fillStyle = '#F6D38B';
+              ctx.beginPath();
+              ctx.arc(0, -30, 14, 0, Math.PI * 2);
+              ctx.fill();
+            }
 
             ctx.restore();
           };
@@ -1148,17 +1175,25 @@ export const IslandStage: React.FC<IslandStageProps> = ({
               });
             }
 
-            // Warm glowing lamp/window halo (always active in daylight for physically bound lamps!)
+            // Warm glowing lamp/window halo — wakes up brightly when Sky-Child approaches or emits Light Call!
+            const distToTraveler = Math.hypot((inst.x - explorerRef.current.x) * 1.6, inst.y - explorerRef.current.y);
+            const nearTraveler = isTravelerVisible && distToTraveler < 0.22;
+            const pulseHit = lightPulsesRef.current.some((lp) => {
+              const d = Math.hypot((inst.x - lp.x) * 1.5, inst.y - lp.y);
+              return Math.abs(d - lp.age * 0.65) < 0.14;
+            });
             if (
               def.glowOffset &&
-              (def.glowOffset.emitPointLight || isNightOrSunset || s.lighting.relightStrength > 0.55)
+              (def.glowOffset.emitPointLight || nearTraveler || pulseHit || isNightOrSunset || s.lighting.relightStrength > 0.55)
             ) {
               const gx = ox + drawW * def.glowOffset.x;
               const gy = oy + drawH * def.glowOffset.y;
+              const boost = pulseHit ? 1.55 : nearTraveler ? 1.25 : 1.0;
               const r =
                 def.glowOffset.radius *
                 inst.scale *
-                (s.lighting.timePreset === 'night' ? 1.35 : def.glowOffset.emitPointLight ? 1.15 : 0.78);
+                boost *
+                (s.lighting.timePreset === 'night' ? 1.35 : def.glowOffset.emitPointLight ? 1.1 : 0.85);
               ctx.save();
               ctx.globalCompositeOperation = 'screen';
               const grad = ctx.createRadialGradient(gx, gy, 4, gx, gy, r);
@@ -1222,68 +1257,104 @@ export const IslandStage: React.FC<IslandStageProps> = ({
             drawExplorer();
           }
 
-          // Render Physics Glow Balls (motion comet trail + glossy glowing 3D orb + floor contact shadow)
-          if (glowBallsRef.current.length > 0) {
-            for (const b of glowBallsRef.current) {
-              const bx = b.x * STAGE_W;
-              const by = b.y * STAGE_H;
-              const fy = b.floorY * STAGE_H;
-              const heightAboveFloor = Math.max(0, fy - by);
-              const shadowScale = Math.max(0.32, 1 - heightAboveFloor / 260);
+          // Draw Ethereal Sky-Portals on top of foreground sprites so destination gates & labels are always clear!
+          if (isTravelerVisible && portalsRef.current.length > 0) {
+            for (const portal of portalsRef.current) {
+              const pShiftX = parallaxRef.current.x * s.lighting.depthParallax * (portal.y - 0.35) * 14;
+              const pShiftY = parallaxRef.current.y * s.lighting.depthParallax * (portal.y - 0.35) * 8;
+              const px = portal.x * STAGE_W + pShiftX;
+              const py = portal.y * STAGE_H + pShiftY;
+              const pulse = 0.88 + Math.sin(timeSec * 3.1 + portal.x * 10) * 0.12;
+              const exDist = Math.hypot((explorerRef.current.x - portal.x) * 1.5, explorerRef.current.y - portal.y);
+              const nearBoost = Math.max(0, 1 - exDist / 0.22);
 
-              // Contact shadow on floor/rug
               ctx.save();
-              ctx.fillStyle = `rgba(18, 14, 12, ${(0.28 * shadowScale).toFixed(2)})`;
-              ctx.beginPath();
-              ctx.ellipse(bx, fy + 4, b.radius * 1.15 * shadowScale, b.radius * 0.4 * shadowScale, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
+              ctx.translate(px, py);
 
-              // Luminous motion trail
-              for (let ti = 0; ti < b.trail.length; ti++) {
-                const tp = b.trail[ti];
-                const ratio = (ti + 1) / b.trail.length;
-                ctx.save();
-                ctx.globalAlpha = ratio * 0.34;
-                ctx.fillStyle = b.color;
-                ctx.beginPath();
-                ctx.arc(tp.x * STAGE_W, tp.y * STAGE_H, b.radius * ratio * 0.72, 0, Math.PI * 2);
-                ctx.fill();
-                ctx.restore();
-              }
-
-              // Outer optical glow halo
-              ctx.save();
+              // Ground luminous ring
               ctx.globalCompositeOperation = 'screen';
-              const halo = ctx.createRadialGradient(bx, by, 2, bx, by, b.radius * 4.2);
-              halo.addColorStop(0, `${b.color}CC`);
-              halo.addColorStop(0.35, `${b.color}44`);
-              halo.addColorStop(1, `${b.color}00`);
-              ctx.fillStyle = halo;
+              const gRing = ctx.createRadialGradient(0, 0, 2, 0, 0, 34 * pulse);
+              gRing.addColorStop(0, `${portal.color}CC`);
+              gRing.addColorStop(0.5, `${portal.color}44`);
+              gRing.addColorStop(1, `${portal.color}00`);
+              ctx.fillStyle = gRing;
               ctx.beginPath();
-              ctx.arc(bx, by, b.radius * 4.2, 0, Math.PI * 2);
+              ctx.ellipse(0, 0, 34 * pulse, 14 * pulse, 0, 0, Math.PI * 2);
               ctx.fill();
-              ctx.restore();
 
-              // Glossy 3D sphere body
-              ctx.save();
-              const sph = ctx.createRadialGradient(
-                bx - b.radius * 0.32,
-                by - b.radius * 0.32,
-                b.radius * 0.12,
-                bx,
-                by,
-                b.radius
-              );
-              sph.addColorStop(0, '#FFFFFF');
-              sph.addColorStop(0.38, b.color);
-              sph.addColorStop(1, '#1E1B2E');
-              ctx.fillStyle = sph;
+              // Vertical shimmering Sky-Gate arch beam
+              const archGrad = ctx.createLinearGradient(0, 0, 0, -68);
+              archGrad.addColorStop(0, `${portal.color}CC`);
+              archGrad.addColorStop(0.45, '#FFFFFFAA');
+              archGrad.addColorStop(1, `${portal.color}00`);
+              ctx.fillStyle = archGrad;
               ctx.beginPath();
-              ctx.arc(bx, by, b.radius, 0, Math.PI * 2);
+              ctx.ellipse(0, -24, 15 + nearBoost * 5, 32 + nearBoost * 6, 0, 0, Math.PI * 2);
               ctx.fill();
+
+              // Crisp inner glowing star diamond
+              ctx.fillStyle = '#FFFFFF';
+              ctx.beginPath();
+              const sy = -28 + Math.sin(timeSec * 3.6 + portal.y * 8) * 4;
+              const sr = 6 + nearBoost * 3;
+              ctx.moveTo(0, sy - sr * 1.4);
+              ctx.lineTo(sr, sy);
+              ctx.lineTo(0, sy + sr * 1.4);
+              ctx.lineTo(-sr, sy);
+              ctx.closePath();
+              ctx.fill();
+
+              // Subtle floating destination label
+              ctx.globalCompositeOperation = 'source-over';
+              const label = `→ ${langRef.current === 'en' ? portal.labelEn : portal.labelZh}`;
+              ctx.font = '600 11px Inter, Noto Sans SC, sans-serif';
+              const tw = ctx.measureText(label).width;
+              const pillW = tw + 18;
+              ctx.fillStyle = `rgba(15, 18, 28, ${(0.64 + nearBoost * 0.24).toFixed(2)})`;
+              ctx.beginPath();
+              ctx.roundRect(-pillW / 2, -76, pillW, 22, 11);
+              ctx.fill();
+              ctx.strokeStyle = `${portal.color}BB`;
+              ctx.lineWidth = 1;
+              ctx.stroke();
+              ctx.fillStyle = '#FFFFFF';
+              ctx.textAlign = 'center';
+              ctx.textBaseline = 'middle';
+              ctx.fillText(label, 0, -65);
               ctx.restore();
             }
+          }
+
+          // Render expanding Sky: Children of the Light golden Light-Call shockwave rings!
+          if (lightPulsesRef.current.length > 0) {
+            ctx.save();
+            ctx.globalCompositeOperation = 'screen';
+            for (const lp of lightPulsesRef.current) {
+              const lx = lp.x * STAGE_W;
+              const ly = lp.y * STAGE_H;
+              const maxR = 460;
+              const r = 18 + Math.pow(lp.age, 0.72) * maxR;
+              const alpha = Math.pow(1 - lp.age, 1.4);
+
+              // Translucent luminous sphere fill
+              const fillGrad = ctx.createRadialGradient(lx, ly, r * 0.62, lx, ly, r);
+              fillGrad.addColorStop(0, 'rgba(255, 236, 170, 0)');
+              fillGrad.addColorStop(0.84, `rgba(255, 236, 175, ${(alpha * 0.32).toFixed(3)})`);
+              fillGrad.addColorStop(0.96, `rgba(255, 250, 224, ${(alpha * 0.75).toFixed(3)})`);
+              fillGrad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+              ctx.fillStyle = fillGrad;
+              ctx.beginPath();
+              ctx.arc(lx, ly, r, 0, Math.PI * 2);
+              ctx.fill();
+
+              // Crisp outer ring
+              ctx.strokeStyle = `rgba(255, 248, 214, ${(alpha * 0.85).toFixed(3)})`;
+              ctx.lineWidth = 2.4 * (1 - lp.age * 0.5);
+              ctx.beginPath();
+              ctx.arc(lx, ly, r * 0.96, 0, Math.PI * 2);
+              ctx.stroke();
+            }
+            ctx.restore();
           }
 
           // Ghost placement preview when in Place mode
@@ -1631,22 +1702,19 @@ export const IslandStage: React.FC<IslandStageProps> = ({
 
     const { x, y } = getNormCoords(e);
 
-    if (activeTool === 'play') {
-      const minY = stylePack.id === 'loft' ? 0.68 : 0.28;
-      const maxY = stylePack.id === 'loft' ? 0.94 : 0.78;
-      explorerRef.current.targetX = Math.min(0.92, Math.max(0.08, x));
-      explorerRef.current.targetY = Math.min(maxY, Math.max(minY, y));
+    if (activeTool === 'walk') {
+      // Check if clicking directly on a Sky-Portal
+      for (const portal of portals) {
+        if (Math.hypot((x - portal.x) * 1.5, y - (portal.y - 0.03)) < 0.065) {
+          explorerRef.current.targetX = portal.x;
+          explorerRef.current.targetY = portal.y;
+          explorerRef.current.rippleAge = 0;
+          return;
+        }
+      }
+      explorerRef.current.targetX = Math.min(0.84, Math.max(0.16, x));
+      explorerRef.current.targetY = Math.min(0.78, Math.max(0.25, y));
       explorerRef.current.rippleAge = 0;
-      return;
-    }
-
-    if (activeTool === 'balls') {
-      dragRef.current = {
-        type: 'ball',
-        startNormX: x,
-        startNormY: y,
-      };
-      (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
       return;
     }
 
@@ -1667,6 +1735,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     if (activeTool === 'place') {
       onPlaceInstance(activePlaceKind, x, y);
       spawnBurst(x, y);
+      skySound.playSprout();
       return;
     }
 
@@ -1751,41 +1820,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     }
   };
 
-  const handlePointerUp = (e: React.PointerEvent) => {
-    const drag = dragRef.current;
-    if (drag.type === 'ball' && drag.startNormX !== undefined && drag.startNormY !== undefined) {
-      const end = getNormCoords(e);
-      const dx = end.x - drag.startNormX;
-      const dy = end.y - drag.startNormY;
-      const hasFlick = Math.hypot(dx, dy) > 0.015;
-      const vx = hasFlick
-        ? Math.max(-0.022, Math.min(0.022, dx * 0.14))
-        : (Math.random() - 0.5) * 0.016;
-      const vy = hasFlick
-        ? Math.max(-0.026, Math.min(0.014, dy * 0.14 - 0.008))
-        : -0.011 - Math.random() * 0.008;
-      const floorY =
-        stylePack.id === 'loft'
-          ? 0.76 + Math.random() * 0.14
-          : 0.58 + Math.random() * 0.18;
-      const color = BALL_COLORS[ballIdSeqRef.current % BALL_COLORS.length];
-      glowBallsRef.current.push({
-        id: ballIdSeqRef.current++,
-        x: drag.startNormX,
-        y: Math.min(floorY - 0.04, drag.startNormY),
-        vx,
-        vy,
-        floorY,
-        radius: stylePack.id === 'loft' ? 14 + Math.random() * 4 : 11 + Math.random() * 3,
-        color,
-        trail: [],
-      });
-      if (glowBallsRef.current.length > 14) {
-        glowBallsRef.current.shift();
-      }
-      onBallCountChange?.(glowBallsRef.current.length);
-      spawnBurst(drag.startNormX, drag.startNormY, [color, '#FFFFFF']);
-    }
+  const handlePointerUp = () => {
     dragRef.current = { type: null };
   };
 
@@ -1807,17 +1842,17 @@ export const IslandStage: React.FC<IslandStageProps> = ({
       ? { background: 'radial-gradient(ellipse at 50% 45%, #11131B 0%, #050609 100%)' }
       : viewMode === 'depth' || viewMode === 'normals' || viewMode === 'exploded' || viewMode === 'mesh3d'
       ? { background: 'radial-gradient(ellipse at 50% 42%, #1C202B 0%, #090B10 100%)' }
+      : skyBgOverride
+      ? { background: skyBgOverride }
       : lighting.timePreset === 'night'
-      ? { background: 'radial-gradient(ellipse at 50% 42%, #19223A 0%, #0A0D16 100%)' }
-      : stylePack.id === 'loft'
-      ? { background: 'radial-gradient(ellipse at 50% 38%, #26221E 0%, #151311 58%, #090807 100%)' }
+      ? { background: 'radial-gradient(ellipse at 50% 42%, #1E2949 0%, #0D1224 100%)' }
       : stylePack.id === 'cyber'
       ? { background: 'radial-gradient(ellipse at 50% 45%, #171829 0%, #0B0C14 58%, #05060A 100%)' }
       : stylePack.id === 'ghibli'
-      ? { background: 'radial-gradient(ellipse at 50% 32%, #9DD6FA 0%, #63ACE4 55%, #3779B8 100%)' }
+      ? { background: 'radial-gradient(ellipse at 50% 30%, #BCE3FF 0%, #73B6EA 52%, #3D7EC0 100%)' }
       : stylePack.id === 'pixel'
       ? { background: 'radial-gradient(ellipse at 50% 38%, #47394F 0%, #261E2F 58%, #130F1A 100%)' }
-      : { background: 'radial-gradient(ellipse at 50% 38%, #F2DFC5 0%, #D9B790 55%, #8D6A4E 100%)' };
+      : { background: 'radial-gradient(ellipse at 50% 34%, #FBE7C8 0%, #DFB98E 54%, #947259 100%)' };
 
   const cursorClass = isExploded || isMesh3d
     ? 'cursor-grab active:cursor-grabbing'
@@ -1825,7 +1860,7 @@ export const IslandStage: React.FC<IslandStageProps> = ({
     ? 'cursor-crosshair'
     : activeTool === 'water'
     ? 'cursor-none'
-    : 'cursor-default';
+    : 'cursor-pointer';
 
   return (
     <div
@@ -1837,27 +1872,37 @@ export const IslandStage: React.FC<IslandStageProps> = ({
           zoom: Math.max(0.65, Math.min(1.65, prev.zoom - e.deltaY * 0.0008)),
         }));
       }}
-      className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-[background] duration-700 ${backdropClass}`}
+      className={`relative w-full h-full flex flex-col items-center justify-center overflow-hidden select-none transition-[background] duration-1000 ${backdropClass}`}
     >
-      {/* Minimal Contextual Hint */}
-      {(isExploded ||
-        isMesh3d ||
-        activeTool === 'water' ||
-        activeTool === 'torch' ||
-        activeTool === 'play' ||
-        activeTool === 'balls') && (
-        <div className="absolute top-[64px] left-1/2 -translate-x-1/2 z-20 glass-pill px-3.5 py-1 rounded-full text-[11px] font-medium text-white/85 pointer-events-none">
+      {/* Dreamy Sky: Children of the Light drifting cloud wisps behind the floating island */}
+      {backdrop === 'paper' && viewMode === 'color' && stylePack.id !== 'cyber' && (
+        <div className="pointer-events-none absolute inset-0 overflow-hidden z-0 opacity-65">
+          <div className="sky-cloud sky-cloud-1" />
+          <div className="sky-cloud sky-cloud-2" />
+          <div className="sky-cloud sky-cloud-3" />
+        </div>
+      )}
+
+      {/* Subtle Poetic Contextual Hint — smoothly yields to active toast and shifts down only when Studio bar is open */}
+      {!hideHint && (
+        <div
+          className={`absolute ${
+            studioOpen ? 'top-[62px]' : 'top-4'
+          } left-1/2 -translate-x-1/2 z-20 glass-pill px-3.5 py-1.5 rounded-full text-[11px] font-medium text-white/85 pointer-events-none transition-all duration-200`}
+        >
           {isMesh3d
             ? t.hintMesh3d
             : isExploded
             ? t.hintExploded
-            : activeTool === 'play'
-            ? t.hintPlay
-            : activeTool === 'balls'
-            ? t.hintBalls
+            : activeTool === 'walk'
+            ? t.hintWalk
+            : activeTool === 'select'
+            ? t.hintArrange
             : activeTool === 'torch'
             ? t.hintTorch
-            : t.hintWater}
+            : activeTool === 'water'
+            ? t.hintWater
+            : t.hintWalk}
         </div>
       )}
 

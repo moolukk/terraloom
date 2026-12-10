@@ -3,10 +3,10 @@
   "packs": [
     {
       "id": "autumn",
-      "name": "暖秋微缩岛",
-      "nameEn": "Autumn Valley",
-      "tagline": "暖阳手绘 · 枫叶溪谷",
-      "accent": "#D96B27",
+      "name": "暖秋浮空谷",
+      "nameEn": "Autumn Sky Valley",
+      "tagline": "暖阳浮岛 · 枫叶溪谷",
+      "accent": "#F59E0B",
       "accentSoft": "#FFF1E6",
       "particleType": "leaves",
       "cutoutSky": true,
@@ -24,54 +24,10 @@
       }
     },
     {
-      "id": "cyber",
-      "name": "赛博雨夜巷",
-      "nameEn": "Neon Rain Alley",
-      "tagline": "次世代霓虹 · 雨夜街区",
-      "accent": "#22D3EE",
-      "accentSoft": "#ECFEFF",
-      "particleType": "rain",
-      "cutoutSky": true,
-      "terrainUrl": "/assets/cyber/terrain.jpg",
-      "normalUrl": "/assets/cyber/terrain_normal.png",
-      "depthUrl": "/assets/cyber/terrain_depth.png",
-      "sprites": {
-        "ramen": "/assets/cyber/ramen.png",
-        "tower": "/assets/cyber/tower.png",
-        "car": "/assets/cyber/car.png",
-        "vending": "/assets/cyber/vending.png",
-        "billboard": "/assets/cyber/billboard.png",
-        "lamp": "/assets/cyber/lamp.png"
-      }
-    },
-    {
-      "id": "loft",
-      "name": "实景原木客厅",
-      "nameEn": "Real Interior Studio",
-      "tagline": "真实家装 · 家具分层摆拍",
-      "accent": "#EAB308",
-      "accentSoft": "#FEFCE8",
-      "particleType": "dust",
-      "cutoutSky": false,
-      "terrainUrl": "/assets/loft/terrain.jpg",
-      "normalUrl": "/assets/loft/terrain_normal.png",
-      "depthUrl": "/assets/loft/terrain_depth.png",
-      "sprites": {
-        "sofa": "/assets/loft/sofa.png",
-        "sofa_olive": "/assets/loft/sofa_olive.png",
-        "table": "/assets/loft/table.png",
-        "chair": "/assets/loft/chair.png",
-        "lamp": "/assets/loft/lamp.png",
-        "lamp_noguchi": "/assets/loft/lamp_noguchi.png",
-        "plant": "/assets/loft/plant.png",
-        "plant_fig": "/assets/loft/plant_fig.png"
-      }
-    },
-    {
       "id": "ghibli",
       "name": "樱风春日谷",
-      "nameEn": "Ghibli Spring",
-      "tagline": "吉卜力水彩 · 晴空樱花",
+      "nameEn": "Sakura Sky Valley",
+      "tagline": "晴空云海 · 漫天樱花",
       "accent": "#F472B6",
       "accentSoft": "#FFF0F5",
       "particleType": "sakura",
@@ -91,8 +47,8 @@
     },
     {
       "id": "pixel",
-      "name": "像素暮光村",
-      "nameEn": "16-bit Pixel",
+      "name": "像素星尘村",
+      "nameEn": "Pixel Starlight",
       "tagline": "复古像素 · 萤火黄昏",
       "accent": "#34D399",
       "accentSoft": "#E6F7F1",
@@ -110,6 +66,27 @@
         "tree_primary": "/assets/pixel/tree_primary.png",
         "tree_secondary": "/assets/pixel/tree_secondary.png",
         "rock_flower": "/assets/pixel/rock_flower.png"
+      }
+    },
+    {
+      "id": "cyber",
+      "name": "雨夜霓虹岛",
+      "nameEn": "Neon Rain Isle",
+      "tagline": "赛博浮岛 · 霓虹细雨",
+      "accent": "#22D3EE",
+      "accentSoft": "#ECFEFF",
+      "particleType": "rain",
+      "cutoutSky": true,
+      "terrainUrl": "/assets/cyber/terrain.jpg",
+      "normalUrl": "/assets/cyber/terrain_normal.png",
+      "depthUrl": "/assets/cyber/terrain_depth.png",
+      "sprites": {
+        "ramen": "/assets/cyber/ramen.png",
+        "tower": "/assets/cyber/tower.png",
+        "car": "/assets/cyber/car.png",
+        "vending": "/assets/cyber/vending.png",
+        "billboard": "/assets/cyber/billboard.png",
+        "lamp": "/assets/cyber/lamp.png"
       }
     }
   ]

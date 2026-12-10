@@ -108,3 +108,38 @@ input[type='range'].studio-slider::-webkit-slider-thumb:hover {
   background: rgba(255, 255, 255, 0.2);
   border-radius: 999px;
 }
+
+/* Dreamy Sky: Children of the Light drifting cloud sea */
+.sky-cloud {
+  position: absolute;
+  border-radius: 9999px;
+  background: radial-gradient(ellipse at center, rgba(255, 252, 245, 0.42) 0%, rgba(255, 248, 235, 0.14) 55%, rgba(255, 255, 255, 0) 100%);
+  filter: blur(26px);
+}
+.sky-cloud-1 {
+  width: 58vw;
+  height: 22vh;
+  top: 12%;
+  left: -18%;
+  animation: skyCloudDrift 46s linear infinite;
+}
+.sky-cloud-2 {
+  width: 66vw;
+  height: 26vh;
+  bottom: 8%;
+  left: -25%;
+  opacity: 0.75;
+  animation: skyCloudDrift 64s linear infinite -22s;
+}
+.sky-cloud-3 {
+  width: 44vw;
+  height: 18vh;
+  top: 44%;
+  left: -15%;
+  opacity: 0.6;
+  animation: skyCloudDrift 52s linear infinite -34s;
+}
+@keyframes skyCloudDrift {
+  0% { transform: translateX(-15vw); }
+  100% { transform: translateX(125vw); }
+}
