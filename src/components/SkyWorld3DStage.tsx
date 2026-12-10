@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import {
   buildSkyDome,
-  buildSwayingGrassField,
   buildTerrainMesh,
   buildWaterSurface,
   getRiverCenterZ,
@@ -33,17 +32,20 @@ import {
   type WorldStyleId,
 } from '../engine/skyWorld3d/terrain';
 import {
+  buildAqueduct3D,
   buildBellTower3D,
   buildCloud3D,
   buildCottage3D,
   buildFloatingSkyIsland3D,
   buildFountain3D,
   buildGodRays3D,
+  buildLanternString3D,
   buildLighthouse3D,
   buildMarketStall3D,
   buildSailboat3D,
   buildSkyBird3D,
   buildSkyChild3D,
+  buildSkyManta3D,
   buildStoneArchBridge3D,
   buildStreetLantern3D,
   buildTownArchGate3D,
@@ -53,7 +55,9 @@ import {
   type MaterialBank,
   type SkyBirdRig,
   type SkyChildRig,
+  type SkyMantaRig,
 } from '../engine/skyWorld3d/builders';
+import { buildDenseInteractiveGrass, buildHorizonCloudSea } from '../engine/skyWorld3d/shaders';
 import { createPainterlyTexturePack } from '../engine/skyWorld3d/textures';
 import { skySound } from '../engine/soundscape';
 import type { Lang } from '../i18n';
@@ -170,8 +174,9 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     if (!container) return;
 
     const theme = SKY_WORLD_THEMES[styleId] || SKY_WORLD_THEMES.autumn;
+    const sharedTime = { value: 0 };
     const textures = createPainterlyTexturePack();
-    const bank: MaterialBank = createMaterialBank(theme, textures);
+    const bank: MaterialBank = createMaterialBank(theme, textures, sharedTime);
 
     // 1) Renderer + Scene + Camera + UnrealBloom Post-Processing (Sky: Children of the Light soft luminous glow!)
     const renderer = new THREE.WebGLRenderer({
@@ -209,9 +214,18 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     composer.addPass(bloomPass);
     composer.addPass(new OutputPass());
 
-    // 2) Warm Stylized Lighting + Crisp Shadows
-    const hemi = new THREE.HemisphereLight(theme.hemiSky, theme.hemiGround, theme.hemiIntensity);
+    // 2) Studio Ghibli / Sky Atmospheric Lighting (Warm Golden Sun + Cool Periwinkle Shadows!)
+    const hemi = new THREE.HemisphereLight(
+      theme.hemiSky,
+      theme.isNight ? '#2B2B5C' : '#6F7EB2',
+      theme.hemiIntensity * 1.08
+    );
     scene.add(hemi);
+
+    // Subtle cool sky fill opposite the sun so shadowed facades glow softly instead of muddy grey
+    const rimFill = new THREE.DirectionalLight(theme.isNight ? '#6E82D9' : '#B9D7FF', 0.42);
+    rimFill.position.set(-theme.sunPos[0] * 0.6, 45, -theme.sunPos[2] * 0.6);
+    scene.add(rimFill);
 
     const sun = new THREE.DirectionalLight(theme.sunColor, theme.sunIntensity);
     sun.position.set(...theme.sunPos);
@@ -233,9 +247,12 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const playerLight = new THREE.PointLight(theme.lanternGlow, theme.isNight ? 3.2 : 1.1, 18, 1.5);
     scene.add(playerLight);
 
-    // 3) Sky Dome + Painterly Textured 420m Terrain + Cobblestone Plazas + Water + 11,500 Swaying Grass + God-Rays!
+    // 3) Sky Dome + Rolling Horizon Cloud Sea + Painterly Terrain + Cobblestone Plazas + 26,000 Interactive Grass + God-Rays!
     const sky = buildSkyDome(theme);
     scene.add(sky.mesh);
+
+    const cloudSea = buildHorizonCloudSea(theme, sharedTime);
+    scene.add(cloudSea);
 
     const { terrain: terrainMesh, cobbleOverlay } = buildTerrainMesh(theme, worldSeed, textures);
     scene.add(terrainMesh);
@@ -244,7 +261,7 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const water = buildWaterSurface(theme);
     scene.add(water.mesh);
 
-    const grass = buildSwayingGrassField(theme, worldSeed);
+    const grass = buildDenseInteractiveGrass(theme, worldSeed);
     scene.add(grass.mesh);
 
     const godRays = buildGodRays3D(theme);
@@ -255,12 +272,25 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const platforms: FloatingPlatform[] = [];
     const windmillRotors: THREE.Group[] = [];
     const floatingCrystals: THREE.Mesh[] = [];
+    const swingingBells: THREE.Mesh[] = [];
     const lighthouseBeacons: THREE.Group[] = [];
     const fountainSprays: THREE.Group[] = [];
     const flutteringBanners: THREE.Mesh[] = [];
     const bobbingBoats: Array<{ mesh: THREE.Group; baseY: number; phase: number }> = [];
     const clouds: Array<{ mesh: THREE.Group; speed: number }> = [];
     const birds: SkyBirdRig[] = [];
+    const mantas: SkyMantaRig[] = [];
+    const companions: Array<{
+      rig: SkyChildRig;
+      centerX: number;
+      centerZ: number;
+      radiusX: number;
+      radiusZ: number;
+      speed: number;
+      phase: number;
+      replyPulse: THREE.Mesh;
+      replyAge: number;
+    }> = [];
     const smokePuffs: SmokePuff3D[] = [];
     const popAnims: PopAnim[] = [];
     const markers: TownMarker[] = [];
@@ -342,6 +372,32 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     const bell = buildBellTower3D(bank);
     const bellY = placeOnTerrain(bell.group, 0, -76, 0);
     floatingCrystals.push(bell.crystal);
+    swingingBells.push(bell.bell);
+
+    // Overhead Catenary Festoon Lantern Strings crisscrossing cozy rooftops across the Town Square!
+    const festoonPairs: Array<[number, number, number, number]> = [
+      [-11.5, -35.5, 11.5, -38.5],
+      [-13.5, -42.0, 13.5, -44.0],
+      [-12.5, -54.5, 12.5, -53.0],
+      [-10.5, -62.5, 10.5, -63.5],
+    ];
+    festoonPairs.forEach(([x1, z1, x2, z2]) => {
+      const y1 = sampleTerrainHeight(x1, z1, worldSeed) + 6.4;
+      const y2 = sampleTerrainHeight(x2, z2, worldSeed) + 6.4;
+      scene.add(
+        buildLanternString3D(
+          bank,
+          new THREE.Vector3(x1, y1, z1),
+          new THREE.Vector3(x2, y2, z2),
+          1.75,
+          6
+        )
+      );
+    });
+
+    // Sweeping Multi-Arch Stone Aqueduct framing the distant eastern hills!
+    const aqueduct = buildAqueduct3D(bank, 7);
+    placeOnTerrain(aqueduct, 48, -96, -0.32, -2.5);
     markers.push({
       id: 'town_main',
       x: 0,
@@ -616,6 +672,52 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       }
     });
 
+    // Luminous Swimming Sky-Mantas (光鲲) gliding gracefully overhead above the town & floating sanctuaries!
+    const mantaSpecs: Array<[number, number, number, number, number]> = [
+      [0, 32, -62, 34, 0.22],
+      [22, 40, -104, 28, -0.26],
+      [-32, 34, -76, 30, 0.19],
+    ];
+    mantaSpecs.forEach(([mx, my, mz, mr, spd], idx) => {
+      const m = buildSkyManta3D(new THREE.Vector3(mx, my, mz), mr, spd, idx * 2.1);
+      scene.add(m.root);
+      mantas.push(m);
+    });
+
+    // 3 Friendly Strolling Glowing-Caped Companion Travelers around the Town Plaza!
+    const compSpecs: Array<[string, number, number, number, number, number]> = [
+      ['#8ED8FF', 0, -48, 7.6, 6.8, 0.34],
+      ['#FFB3C6', 0, -48, 10.5, 9.2, -0.25],
+      ['#C8B6FF', -2, -37, 4.5, 6.5, 0.42],
+    ];
+    compSpecs.forEach(([tint, cx, cz, rx, rz, spd], idx) => {
+      const rig = buildSkyChild3D(bank, tint);
+      rig.root.scale.setScalar(0.92);
+      scene.add(rig.root);
+      const replyMat = new THREE.MeshBasicMaterial({
+        color: tint,
+        transparent: true,
+        opacity: 0,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide,
+        depthWrite: false,
+      });
+      const replyPulse = new THREE.Mesh(new THREE.SphereGeometry(1, 20, 14), replyMat);
+      replyPulse.visible = false;
+      scene.add(replyPulse);
+      companions.push({
+        rig,
+        centerX: cx,
+        centerZ: cz,
+        radiusX: rx,
+        radiusZ: rz,
+        speed: spd,
+        phase: idx * 2.2,
+        replyPulse,
+        replyAge: 2,
+      });
+    });
+
     // =========================================================================
     // 3D SKY-CHILD PROTAGONIST + EXPANDING GOLDEN LIGHT-CALL SPHERE + PARTICLES
     // =========================================================================
@@ -674,7 +776,7 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
     pl.y = sampleWalkableHeight(pl.x, pl.z, 10, worldSeed, bridges, platforms).y;
     pl.vy = 0;
     pl.yaw = 0;
-    pl.charYaw = 0;
+    pl.charYaw = Math.PI;
     pl.pitch = 0.14;
     pl.gliding = false;
     pl.glideBoost = false;
@@ -730,6 +832,16 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
         origin: new THREE.Vector3(playerRef.current.x, playerRef.current.y + 1.2, playerRef.current.z),
       };
       skySound.playLightCall();
+      // Nearby friendly AI Sky-Child companions joyfully chime back with their own golden light ripples!
+      for (const c of companions) {
+        const dist = Math.hypot(
+          c.rig.root.position.x - playerRef.current.x,
+          c.rig.root.position.z - playerRef.current.z
+        );
+        if (dist < 42) {
+          c.replyAge = -0.28 - Math.random() * 0.35; // slight joyful echo delay
+        }
+      }
     };
     sceneHooksRef.current.launchPulse = launchPulse;
 
@@ -858,6 +970,10 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       const legSwing = moving && !p.gliding ? Math.sin(p.walkPhase) * 0.55 : 0;
       skyChild.leftLeg.rotation.x = legSwing;
       skyChild.rightLeg.rotation.x = -legSwing;
+      skyChild.leftArm.rotation.x = p.gliding ? -0.35 : -legSwing * 0.7;
+      skyChild.rightArm.rotation.x = p.gliding ? -0.35 : legSwing * 0.7;
+      skyChild.leftArm.rotation.z = p.gliding ? 1.18 : 0.22;
+      skyChild.rightArm.rotation.z = p.gliding ? -1.18 : -0.22;
       skyChild.cape.rotation.x = p.gliding
         ? 0.92 + Math.sin(timeSec * 8) * 0.08
         : moving
@@ -909,14 +1025,60 @@ export const SkyWorld3DStage: React.FC<SkyWorld3DStageProps> = ({
       }
 
       // Animate Living World Elements!
+      sharedTime.value = timeSec;
       sky.uniforms.uTime.value = timeSec;
       water.uniforms.uTime.value = timeSec;
       grass.uniforms.uTime.value = timeSec;
+      grass.updateCenter(p.x, p.z, p.y);
 
       for (const r of windmillRotors) r.rotation.z -= dt * 0.65;
       for (const cr of floatingCrystals) {
         cr.rotation.y = timeSec * 1.4;
-        cr.position.y = 21.3 + Math.sin(timeSec * 2.4) * 0.35;
+        cr.position.y = 23.0 + Math.sin(timeSec * 2.4) * 0.35;
+      }
+      for (const sb of swingingBells) {
+        sb.rotation.z = Math.sin(timeSec * 1.8) * 0.14;
+      }
+      for (const mt of mantas) {
+        const ang = timeSec * mt.speed + mt.phase;
+        const mx = mt.center.x + Math.cos(ang) * mt.radius;
+        const mz = mt.center.z + Math.sin(ang) * mt.radius;
+        const my = mt.center.y + Math.sin(timeSec * 0.9 + mt.phase) * 2.8;
+        mt.root.position.set(mx, my, mz);
+        mt.root.rotation.y = mt.speed > 0 ? -ang : -ang + Math.PI;
+        const wave = Math.sin(timeSec * 2.8 + mt.phase) * 0.32;
+        mt.rightFin.rotation.z = wave;
+        mt.leftFin.rotation.z = -wave;
+        mt.tail.rotation.y = Math.sin(timeSec * 3.4 + mt.phase) * 0.25;
+      }
+      for (const c of companions) {
+        const a = timeSec * c.speed + c.phase;
+        const cx = c.centerX + Math.cos(a) * c.radiusX;
+        const cz = c.centerZ + Math.sin(a) * c.radiusZ;
+        const cy = sampleTerrainHeight(cx, cz, worldSeed);
+        const dx = -Math.sin(a) * c.radiusX * c.speed;
+        const dz = Math.cos(a) * c.radiusZ * c.speed;
+        c.rig.root.position.set(cx, cy, cz);
+        c.rig.root.rotation.y = Math.atan2(dx, dz) + Math.PI;
+        const sw = Math.sin(timeSec * 6.5 + c.phase) * 0.42;
+        c.rig.leftLeg.rotation.x = sw;
+        c.rig.rightLeg.rotation.x = -sw;
+        c.rig.cape.rotation.x = 0.32 + Math.sin(timeSec * 3.2 + c.phase) * 0.08;
+        c.rig.scarfL.rotation.x = 0.45 + Math.sin(timeSec * 4.5 + c.phase) * 0.12;
+        c.rig.scarfR.rotation.x = 0.52 + Math.cos(timeSec * 4.2 + c.phase) * 0.12;
+
+        if (c.replyAge < 1.0) {
+          c.replyAge += dt * 0.95;
+          if (c.replyAge > 0 && c.replyAge < 1.0) {
+            c.replyPulse.visible = true;
+            c.replyPulse.position.set(cx, cy + 1.3, cz);
+            c.replyPulse.scale.setScalar(0.8 + Math.pow(c.replyAge, 0.72) * 14.0);
+            (c.replyPulse.material as THREE.MeshBasicMaterial).opacity =
+              Math.pow(1 - c.replyAge, 1.5) * 0.28;
+          } else {
+            c.replyPulse.visible = false;
+          }
+        }
       }
       for (const lb of lighthouseBeacons) lb.rotation.y = timeSec * 0.45;
       for (const fs of fountainSprays) {
