@@ -44,7 +44,8 @@ import { skySound } from './engine/soundscape';
 import { DEFAULT_API_SETTINGS, trimTransparentPng } from './services/nanoBanana';
 import { exportGameAssetPackZip } from './engine/exporter';
 import { IslandStage } from './components/IslandStage';
-import { FirstPersonStage } from './components/FirstPersonStage';
+import { SkyWorld3DStage } from './components/SkyWorld3DStage';
+import type { WorldStyleId } from './engine/skyWorld3d/terrain';
 import { FloatingDock } from './components/FloatingDock';
 import { LayersPopover, LightingPopover, ProjectDrawer } from './components/FloatingPanels';
 import { ProjectModal, type ProjectModalTab } from './components/ProjectModal';
@@ -100,7 +101,14 @@ export default function App() {
   const [skyBgOverride, setSkyBgOverride] = useState<string | null>(null);
   const [portalFlash, setPortalFlash] = useState<boolean>(false);
   const [cameraZoom, setCameraZoom] = useState<number>(1);
-  const [firstPersonOpen, setFirstPersonOpen] = useState<boolean>(false);
+  const [firstPersonOpen, setFirstPersonOpen] = useState<boolean>(() => {
+    if (typeof window !== 'undefined') {
+      const m = new URLSearchParams(window.location.search).get('mode');
+      if (m === 'studio' || m === 'diorama') return false;
+    }
+    return true;
+  });
+  const [world3dSeed, setWorld3dSeed] = useState<number>(1042);
   const explorerPosRef = useRef<{ x: number; y: number }>({ x: 0.48, y: 0.57 });
 
   const [layers, setLayers] = useState<LayerVisibility>({
@@ -277,23 +285,16 @@ export default function App() {
       ) {
         return;
       }
-      if (e.key.toLowerCase() === 'v' && !e.metaKey && !e.ctrlKey && !modalOpen) {
-        e.preventDefault();
-        setFirstPersonOpen((v) => {
-          const next = !v;
-          if (next) {
-            setStudioOpen(false);
-            setActivePopover(null);
-            setDrawerOpen(false);
-            setViewMode('color');
-          }
-          return next;
-        });
-        return;
-      }
       if (e.key.toLowerCase() === 'r' && !e.metaKey && !e.ctrlKey) {
         e.preventDefault();
-        handleConjureNewSpace();
+        if (firstPersonOpen) {
+          setWorld3dSeed((s) => s + 137 + Math.floor(Math.random() * 400));
+          triggerCloudFlash();
+          skySound.playPortalShift();
+          showToast(lang === 'en' ? 'Conjured fresh 3D valley & towns' : '已变幻全新 3D 城镇山谷');
+        } else {
+          handleConjureNewSpace();
+        }
         return;
       }
       if ((e.key === 'Delete' || e.key === 'Backspace') && selectedInstanceId) {
@@ -535,72 +536,74 @@ export default function App() {
         </div>
       )}
 
-      {/* Full-Bleed Walkable Sky-Island Game Stage */}
-      <IslandStage
-        stylePack={currentProject.stylePack}
-        spriteDefs={currentProject.spriteDefs}
-        instances={currentProject.instances}
-        selectedInstanceId={selectedInstanceId}
-        selectedLightId={selectedLightId}
-        activeTool={activeTool}
-        activePlaceKind={activePlaceKind}
-        viewMode={viewMode}
-        backdrop={backdrop}
-        lighting={currentProject.lighting}
-        layers={layers}
-        overlays={overlays}
-        waterStrokes={currentProject.waterStrokes}
-        windEnabled={windEnabled}
-        windStrength={windStrength}
-        customOverlays={[]}
-        onPlaceInstance={handlePlaceInstance}
-        onSelectInstance={(id) => {
-          setSelectedInstanceId(id);
-          if (id) setActivePopover(null);
-        }}
-        onMoveInstance={handleMoveInstance}
-        onSelectLight={setSelectedLightId}
-        onMoveLight={(id, x, y) => handleUpdateLight(id, { x, y })}
-        onAddWaterStroke={(stroke: WaterStroke) =>
-          updateCurrentProject((p) => ({ ...p, waterStrokes: [...p.waterStrokes, stroke] }))
-        }
-        onUpdateWaterStroke={(id, points) =>
-          updateCurrentProject((p) => ({
-            ...p,
-            waterStrokes: p.waterStrokes.map((s) => (s.id === id ? { ...s, points } : s)),
-          }))
-        }
-        stageExportRef={stageExportRef}
-        portals={activePortals}
-        onEnterPortal={handleEnterPortal}
-        callSignal={callSignal}
-        skyBgOverride={skyBgOverride}
-        studioOpen={studioOpen}
-        hideHint={Boolean(toast) || firstPersonOpen}
-        cameraZoom={cameraZoom}
-        onChangeCameraZoom={setCameraZoom}
-        explorerPosRef={explorerPosRef}
-        paused={firstPersonOpen}
-        lang={lang}
-      />
-
-      {/* HD-2D First-Person / Over-Shoulder Dive-In World View */}
-      {firstPersonOpen && (
-        <FirstPersonStage
+      {/* Full-Bleed Walkable 2.5D Diorama Studio Stage (only mounted when in Studio mode for crisp 60fps 3D) */}
+      {!firstPersonOpen && (
+        <IslandStage
           stylePack={currentProject.stylePack}
           spriteDefs={currentProject.spriteDefs}
           instances={currentProject.instances}
+          selectedInstanceId={selectedInstanceId}
+          selectedLightId={selectedLightId}
+          activeTool={activeTool}
+          activePlaceKind={activePlaceKind}
+          viewMode={viewMode}
+          backdrop={backdrop}
           lighting={currentProject.lighting}
+          layers={layers}
+          overlays={overlays}
           waterStrokes={currentProject.waterStrokes}
           windEnabled={windEnabled}
           windStrength={windStrength}
+          customOverlays={[]}
+          onPlaceInstance={handlePlaceInstance}
+          onSelectInstance={(id) => {
+            setSelectedInstanceId(id);
+            if (id) setActivePopover(null);
+          }}
+          onMoveInstance={handleMoveInstance}
+          onSelectLight={setSelectedLightId}
+          onMoveLight={(id, x, y) => handleUpdateLight(id, { x, y })}
+          onAddWaterStroke={(stroke: WaterStroke) =>
+            updateCurrentProject((p) => ({ ...p, waterStrokes: [...p.waterStrokes, stroke] }))
+          }
+          onUpdateWaterStroke={(id, points) =>
+            updateCurrentProject((p) => ({
+              ...p,
+              waterStrokes: p.waterStrokes.map((s) => (s.id === id ? { ...s, points } : s)),
+            }))
+          }
+          stageExportRef={stageExportRef}
           portals={activePortals}
-          explorerPosRef={explorerPosRef}
-          callSignal={callSignal}
           onEnterPortal={handleEnterPortal}
-          onConjureNewSpace={handleConjureNewSpace}
+          callSignal={callSignal}
+          skyBgOverride={skyBgOverride}
+          studioOpen={studioOpen}
+          hideHint={Boolean(toast)}
+          cameraZoom={cameraZoom}
+          onChangeCameraZoom={setCameraZoom}
+          explorerPosRef={explorerPosRef}
+          paused={false}
+          lang={lang}
+        />
+      )}
+
+      {/* PRIMARY EXPERIENCE: True Stylized 3D Open Town World (Three.js + Ghibli/Sky Shaders!) */}
+      {firstPersonOpen && (
+        <SkyWorld3DStage
+          styleId={
+            (['autumn', 'ghibli', 'pixel', 'cyber'].includes(currentProject.stylePack.id)
+              ? currentProject.stylePack.id
+              : 'autumn') as WorldStyleId
+          }
+          worldSeed={world3dSeed}
+          callSignal={callSignal}
+          onConjureNewSpace={() => {
+            setWorld3dSeed((s) => s + 137 + Math.floor(Math.random() * 400));
+            triggerCloudFlash();
+            skySound.playPortalShift();
+            showToast(lang === 'en' ? 'Conjured fresh 3D valley & towns' : '已变幻全新 3D 城镇山谷');
+          }}
           onTriggerLightCall={() => setCallSignal((c) => c + 1)}
-          onExit={() => setFirstPersonOpen(false)}
           hideHint={Boolean(toast)}
           lang={lang}
         />
@@ -685,7 +688,22 @@ export default function App() {
         </div>
       )}
 
-      {/* TOP-RIGHT: First-Person Dive-In + Minimal Studio Toggle */}
+      {/* TOP-RIGHT: Clean toggle between True 3D Open World and Nano Banana 3 Layered Island Studio */}
+      {firstPersonOpen && (
+        <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5">
+          <button
+            onClick={() => {
+              setFirstPersonOpen(false);
+              setDrawerOpen(false);
+            }}
+            className="glass-pill h-9 px-3.5 rounded-full flex items-center gap-1.5 text-xs font-medium text-white/85 hover:text-white hover:bg-white/15 transition cursor-pointer"
+          >
+            <Layers className="w-3.5 h-3.5 text-amber-200" />
+            <span>{lang === 'en' ? 'Island Studio' : '浮空工坊'}</span>
+          </button>
+        </div>
+      )}
+
       {!firstPersonOpen && (
         <div className="fixed top-4 right-4 z-30 flex items-center gap-1.5">
           {!studioOpen && (
@@ -701,7 +719,7 @@ export default function App() {
               className="h-9 px-3.5 rounded-full bg-gradient-to-r from-amber-300 via-amber-200 to-sky-200 hover:brightness-105 text-zinc-950 font-semibold flex items-center gap-1.5 text-xs shadow-lg border border-white/50 transition cursor-pointer"
             >
               <Eye className="w-3.5 h-3.5" />
-              <span>{t.btnEnterWorld}</span>
+              <span>{lang === 'en' ? '3D Open World' : '3D 开放城镇'}</span>
             </button>
           )}
           {studioOpen && (
